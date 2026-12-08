@@ -161,10 +161,52 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
+    /// iPhone: arranca en horizontal; en cuanto giras el equipo, sigue el giro (también a vertical).
+    /// iPad: sigue el giro siempre.
+    private var lockLandscape = UIDevice.current.userInterfaceIdiom != .pad
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-        UIDevice.current.userInterfaceIdiom == .pad ? .all : .landscape
+        if UIDevice.current.userInterfaceIdiom == .pad { return .all }
+        return lockLandscape ? .landscape : .allButUpsideDown
     }
-    override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation { .landscapeRight }
+    override var shouldAutorotate: Bool { true }
+    override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation {
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        switch UIDevice.current.orientation {
+        case .landscapeLeft: return .landscapeRight        // el equipo y la interfaz se nombran al revés
+        case .landscapeRight: return .landscapeLeft
+        case .portrait where pad: return .portrait
+        case .portraitUpsideDown where pad: return .portraitUpsideDown
+        default: return .landscapeRight
+        }
+    }
+
+    @objc private func deviceRotated() {
+        let o = UIDevice.current.orientation
+        if lockLandscape && o.isLandscape {
+            lockLandscape = false
+            refreshOrientations()
+        } else if !lockLandscape && o.isValidInterfaceOrientation {
+            refreshOrientations()
+        }
+    }
+
+    private func refreshOrientations() {
+        if #available(iOS 16.0, *) {
+            setNeedsUpdateOfSupportedInterfaceOrientations()
+        } else {
+            UIViewController.attemptRotationToDeviceOrientation()
+        }
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        filmCenter = -1000
+        coordinator.animate(alongsideTransition: { _ in
+            self.view.setNeedsLayout(); self.view.layoutIfNeeded()
+        }) { _ in
+            self.layoutGlows(); self.sampleAmbient()
+        }
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -197,12 +239,16 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+        NotificationCenter.default.addObserver(self, selector: #selector(deviceRotated), name: UIDevice.orientationDidChangeNotification, object: nil)
+        refreshOrientations()
         startAmbient()
         routeChanged()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        NotificationCenter.default.removeObserver(self, name: UIDevice.orientationDidChangeNotification, object: nil)
         ambientTimer?.invalidate()
         hideTimer?.invalidate()
     }
@@ -328,12 +374,17 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
         doneButton.frame = CGRect(x: left, y: top, width: 70, height: 36)
         fitButton.useFrames()
         fitButton.frame = CGRect(x: b.width - right - 40, y: top - 2, width: 40, height: 40)
-        let sx = doneButton.frame.maxX + 12 + 58
-        let sw = fitButton.frame.minX - 12 - 58 - sx
-        elapsed.frame = CGRect(x: sx - 58, y: top, width: 52, height: 36)
-        scrubber.frame = CGRect(x: sx, y: top, width: max(sw, 40), height: 36)
-        remaining.frame = CGRect(x: scrubber.frame.maxX + 6, y: top, width: 58, height: 36)
-        chapterLabel.frame = CGRect(x: sx, y: top + 36, width: max(sw, 40), height: 18)
+        let portrait = b.height > b.width
+        let hudTop = b.height - max(safe.bottom, 12) - 64 - 4
+        // En vertical la barra de tiempo baja arriba de los controles (arriba no cabe junto a Listo).
+        let sx = portrait ? left + 58 : doneButton.frame.maxX + 12 + 58
+        let sw = portrait ? b.width - left - right - 116 : fitButton.frame.minX - 12 - 58 - sx
+        let sy = portrait ? hudTop - 44 : top
+        elapsed.frame = CGRect(x: sx - 58, y: sy, width: 52, height: 36)
+        scrubber.frame = CGRect(x: sx, y: sy, width: max(sw, 40), height: 36)
+        remaining.frame = CGRect(x: scrubber.frame.maxX + 6, y: sy, width: 58, height: 36)
+        chapterLabel.frame = portrait ? CGRect(x: sx, y: sy - 20, width: max(sw, 40), height: 18)
+                                      : CGRect(x: sx, y: top + 36, width: max(sw, 40), height: 18)
         let al = ambientLabel.intrinsicContentSize
         ambientLabel.frame = CGRect(x: b.width - right - al.width, y: top + 44, width: al.width, height: 20)
         speedLabel.frame = CGRect(x: b.midX - 110, y: top + 62, width: 220, height: 28)
@@ -362,9 +413,25 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
         let r = videoView.playerLayer.videoRect
         let b = view.bounds
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        leftGlow.frame = CGRect(x: 0, y: 0, width: max(r.minX + 30, 0), height: b.height)
-        rightGlow.frame = CGRect(x: min(r.maxX - 30, b.width), y: 0, width: max(b.width - r.maxX + 30, 0), height: b.height)
+        if barsAreVertical {
+            // Franjas arriba y abajo (video ancho en pantalla vertical).
+            leftGlow.startPoint = CGPoint(x: 0.5, y: 1); leftGlow.endPoint = CGPoint(x: 0.5, y: 0)
+            rightGlow.startPoint = CGPoint(x: 0.5, y: 0); rightGlow.endPoint = CGPoint(x: 0.5, y: 1)
+            leftGlow.frame = CGRect(x: 0, y: 0, width: b.width, height: max(r.minY + 30, 0))
+            rightGlow.frame = CGRect(x: 0, y: min(r.maxY - 30, b.height), width: b.width, height: max(b.height - r.maxY + 30, 0))
+        } else {
+            leftGlow.startPoint = CGPoint(x: 1, y: 0.5); leftGlow.endPoint = CGPoint(x: 0, y: 0.5)
+            rightGlow.startPoint = CGPoint(x: 0, y: 0.5); rightGlow.endPoint = CGPoint(x: 1, y: 0.5)
+            leftGlow.frame = CGRect(x: 0, y: 0, width: max(r.minX + 30, 0), height: b.height)
+            rightGlow.frame = CGRect(x: min(r.maxX - 30, b.width), y: 0, width: max(b.width - r.maxX + 30, 0), height: b.height)
+        }
         CATransaction.commit()
+    }
+
+    /// true cuando las barras negras quedan arriba y abajo en lugar de a los lados.
+    private var barsAreVertical: Bool {
+        let r = videoView.playerLayer.videoRect
+        return r.width > 0 && r.minY > 24 && r.minX < 24
     }
 
     // MARK: Estado
@@ -569,13 +636,21 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
 
     private func sampleAmbient() {
         let r = videoView.playerLayer.videoRect
-        let bars = !fill && r.width > 0 && r.minX > 24
+        let vertical = barsAreVertical
+        let bars = !fill && r.width > 0 && (r.minX > 24 || vertical)
         ambientLabel.isHidden = !bars || !Settings.shared.ambient
         guard bars, !pb.isExternal, let o = videoOutput, let item = pb.player.currentItem else { setAmbient(nil, nil); return }
         let t = item.currentTime()
         guard let buf = o.copyPixelBuffer(forItemTime: t, itemTimeForDisplay: nil) else { return }
         let img = CIImage(cvPixelBuffer: buf)
         let e = img.extent
+        if vertical {
+            // CoreImage cuenta desde abajo: la franja de arriba del video está en maxY.
+            let h = e.height / 6
+            let top = average(img, CGRect(x: e.minX, y: e.maxY - h, width: e.width, height: h))
+            let bottom = average(img, CGRect(x: e.minX, y: e.minY, width: e.width, height: h))
+            setAmbient(top, bottom); return
+        }
         let w = e.width / 6
         let l = average(img, CGRect(x: e.minX, y: e.minY, width: w, height: e.height))
         let rr = average(img, CGRect(x: e.maxX - w, y: e.minY, width: w, height: e.height))

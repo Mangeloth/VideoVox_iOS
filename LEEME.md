@@ -6,6 +6,10 @@ Reproductor de video para iOS 12 o superior (iPhone 6, iPad mini 2, iPhone 14 Pl
 1. Pestaña **Actions** › «VideoVox iOS» › la última ejecución en verde.
 2. Descarga el artefacto **VideoVox-ipa** y abre el .ipa con Sideloadly.
 
+## 1.0.4
+- **El reproductor sigue el giro del equipo.** En iPad gira a cualquier posición mientras ves el video. En iPhone arranca en horizontal y, en cuanto giras el teléfono, lo sigue también a vertical.
+- En vertical, la barra de tiempo baja arriba de los controles, y el modo ambiente pinta las franjas de arriba y abajo con los colores de esas orillas del video.
+
 ## 1.0.3
 - **Ícono** en la línea de las apps STG: fondo negro, anillo naranja de acento y claqueta toda blanca.
 
