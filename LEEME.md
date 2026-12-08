@@ -1,0 +1,16 @@
+# VideoVox (STG · Mike's Customs)
+
+Reproductor de video para iOS 12 o superior (iPhone 6, iPad mini 2, iPhone 14 Plus…) con alma de iPod touch.
+
+## Cómo instalar
+1. Pestaña **Actions** › «VideoVox iOS» › la última ejecución en verde.
+2. Descarga el artefacto **VideoVox-ipa** y abre el .ipa con Sideloadly.
+
+## Qué trae (1.0.0)
+- **Biblioteca**: lo sincronizado con iTunes/Finder (sin DRM), archivos propios (Compartir archivos, app Archivos), lo recibido por **AirDrop** y videos de **Dropbox, Google Drive, OneDrive y WebDAV** (se ven directo, sin descargar; opción «Dejar sin conexión»).
+- Categorías automáticas (Películas, Series, Música, Podcasts, Mis videos), **Seguir viendo**, punto azul lleno (sin ver) y medio punto (empezado).
+- **Carrusel de portadas** al girar el iPhone: el del centro se mueve como vista previa muda y al tocarlo se voltea con los capítulos.
+- **Reproductor**: avance fino tipo iPod (alejar el dedo de la barra = más preciso) con tira de cuadros, capítulos reales o partes automáticas, audio y subtítulos, ajustar/llenar, **modo ambiente** (las franjas negras brillan con los colores del video), AirPlay y envío por AirDrop.
+- **Control de AirPlay con rueda de iPod**: al mandar el video a la tele, el teléfono se vuelve una rueda. Girar avanza o regresa (rápido = saltos, lento = cuadro por cuadro), arriba capítulos, lados capítulo anterior/siguiente, abajo pausa.
+- iPad con barra lateral y cuadrícula.
+- Aviso de HEVC en equipos sin chip para ese formato.

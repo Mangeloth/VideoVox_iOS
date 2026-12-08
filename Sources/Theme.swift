@@ -1,0 +1,69 @@
+import UIKit
+
+/// Ajustes de apariencia guardados en el dispositivo. Al cambiar cualquiera se avisa con `Settings.changed`.
+final class Settings {
+    static let shared = Settings()
+    static let changed = Notification.Name("VideoVoxSettingsChanged")
+
+    private let d = UserDefaults.standard
+
+    /// Equipos con 1 GB de RAM o menos (iPhone 6, iPad mini 2) arrancan en modo ligero.
+    static let isLowEndDevice: Bool = ProcessInfo.processInfo.physicalMemory <= 1_200_000_000
+
+    private init() {
+        d.register(defaults: [
+            "dark": true, "bgOn": true, "react": false, "level": 0.7,
+            "palette": "FIRE", "animation": "ORBITAS", "lite": Settings.isLowEndDevice, "ambient": true, "wheelClick": true
+        ])
+    }
+
+    var dark: Bool { get { d.bool(forKey: "dark") } set { d.set(newValue, forKey: "dark"); notify() } }
+    var backgroundOn: Bool { get { d.bool(forKey: "bgOn") } set { d.set(newValue, forKey: "bgOn"); notify() } }
+    var reactive: Bool { get { d.bool(forKey: "react") } set { d.set(newValue, forKey: "react"); notify() } }
+    var level: Double { get { d.double(forKey: "level") } set { d.set(newValue, forKey: "level"); notify() } }
+    var ambient: Bool { get { d.bool(forKey: "ambient") } set { d.set(newValue, forKey: "ambient"); notify() } }
+    var wheelClick: Bool { get { d.bool(forKey: "wheelClick") } set { d.set(newValue, forKey: "wheelClick"); notify() } }
+    var lite: Bool { get { d.bool(forKey: "lite") } set { d.set(newValue, forKey: "lite"); notify() } }
+    var palette: STGPalette {
+        get { STGPalette(rawValue: d.string(forKey: "palette") ?? "") ?? .fire }
+        set { d.set(newValue.rawValue, forKey: "palette"); notify() }
+    }
+    var animation: STGAnimation {
+        get { STGAnimation(rawValue: d.string(forKey: "animation") ?? "") ?? .orbitas }
+        set { d.set(newValue.rawValue, forKey: "animation"); notify() }
+    }
+
+    private func notify() { NotificationCenter.default.post(name: Settings.changed, object: nil) }
+}
+
+extension UIColor {
+    convenience init(hex: UInt32, alpha: CGFloat = 1) {
+        self.init(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                  blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
+    }
+}
+
+/// Colores de la interfaz según el tema claro u oscuro. El acento no cambia entre temas.
+struct Theme {
+    let dark: Bool
+    static var current: Theme { Theme(dark: Settings.shared.dark) }
+
+    static let accent = UIColor(hex: 0xFF7A59)
+    var accentText: UIColor { dark ? Theme.accent : UIColor(hex: 0xB8451F) }
+    var base: UIColor { dark ? UIColor(hex: 0x0B0B0D) : UIColor(hex: 0xEEEEF2) }
+    var fg: UIColor { dark ? UIColor(hex: 0xF4F4F5) : UIColor(hex: 0x111114) }
+    var fg2: UIColor { dark ? UIColor(hex: 0xB9B9C2) : UIColor(hex: 0x45454F) }
+    var fg3: UIColor { dark ? UIColor(hex: 0x8E8E98) : UIColor(hex: 0x5F5F69) }
+    var glassTint: UIColor { dark ? UIColor(white: 1, alpha: 0.08) : UIColor(white: 1, alpha: 0.45) }
+    var glassSolid: UIColor { dark ? UIColor(hex: 0x1A1A1F, alpha: 0.86) : UIColor(hex: 0xFFFFFF, alpha: 0.82) }
+    var glass2: UIColor { dark ? UIColor(white: 1, alpha: 0.12) : UIColor(white: 1, alpha: 0.75) }
+    var line: UIColor { dark ? UIColor(white: 1, alpha: 0.14) : UIColor(white: 0, alpha: 0.10) }
+    var track: UIColor { dark ? UIColor(white: 1, alpha: 0.18) : UIColor(white: 0, alpha: 0.14) }
+    var blurStyle: UIBlurEffect.Style { dark ? .dark : .extraLight }
+    var statusBar: UIStatusBarStyle { dark ? .lightContent : .default }
+}
+
+enum Fonts {
+    static func title(_ size: CGFloat) -> UIFont { UIFont.systemFont(ofSize: size, weight: .bold) }
+    static func body(_ size: CGFloat, _ weight: UIFont.Weight = .regular) -> UIFont { UIFont.systemFont(ofSize: size, weight: weight) }
+}

@@ -1,0 +1,34 @@
+# VideoVox para iOS (mínimo iOS 12) · Swift/UIKit. Compila en un Mac de GitHub y genera un .ipa SIN FIRMAR para Sideloadly.
+# Uso: pestaña Actions -> «VideoVox iOS» -> Run workflow -> descarga el artefacto «VideoVox-ipa» y usa el .ipa de adentro.
+name: VideoVox iOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generar el proyecto de Xcode
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Compilar sin firmar (iOS 12)
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild -project VideoVox.xcodeproj -scheme VideoVox -configuration Release -sdk iphoneos \
+            -archivePath build/VideoVox.xcarchive IPHONEOS_DEPLOYMENT_TARGET=12.0 \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive | tee build.log | tail -60
+          APP=$(find build/VideoVox.xcarchive/Products/Applications -name "*.app" -maxdepth 1 | head -1)
+          mkdir -p Payload && cp -R "$APP" Payload/
+          VER=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Info.plist")
+          zip -qry "VideoVox-$VER-ios12.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: VideoVox-ipa
+          path: |
+            VideoVox-*.ipa
+            build.log
