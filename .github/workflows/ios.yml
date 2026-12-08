@@ -2,9 +2,8 @@
 # Uso: pestaña Actions -> «VideoVox iOS» -> Run workflow -> descarga el artefacto «VideoVox-ipa» y usa el .ipa de adentro.
 name: VideoVox iOS
 on:
+  # Solo a mano (pestaña Actions → Run workflow): las Mac de GitHub gastan 10 veces más minutos.
   workflow_dispatch:
-  push:
-    branches: [main]
 jobs:
   build:
     runs-on: macos-latest
@@ -28,6 +27,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          retention-days: 5
           name: VideoVox-ipa
           path: |
             VideoVox-*.ipa
