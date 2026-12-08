@@ -309,8 +309,19 @@ final class VideoFlowViewController: UIViewController, UICollectionViewDataSourc
     // Vista previa muda del video del centro (solo lo que ya está en el equipo, para no gastar datos).
     private func startPreview(_ v: Video) {
         stopPreview()
-        guard !Settings.shared.lite, let u = v.fileURL else { return }
-        let item = AVPlayerItem(url: u)
+        guard !Settings.shared.lite, v.isLocalMedia else { return }
+        if v.fileURL == nil {
+            // Galería: se pide el video a Fotos.
+            VideoLibrary.shared.asset(for: v) { [weak self] a in
+                guard let self = self, let a = a, self.current >= 0, self.current < self.videos.count, self.videos[self.current].id == v.id else { return }
+                self.beginPreview(AVPlayerItem(asset: a), v)
+            }
+            return
+        }
+        beginPreview(AVPlayerItem(url: v.fileURL!), v)
+    }
+
+    private func beginPreview(_ item: AVPlayerItem, _ v: Video) {
         preview.replaceCurrentItem(with: item)
         let start = v.duration > 0 ? v.duration * 0.2 : 30
         preview.seek(to: CMTime(seconds: start, preferredTimescale: 600))
@@ -318,6 +329,7 @@ final class VideoFlowViewController: UIViewController, UICollectionViewDataSourc
             self?.preview.seek(to: CMTime(seconds: start, preferredTimescale: 600)); self?.preview.play()
         }
         preview.play()
+        if current >= 0, let c = collection.cellForItem(at: IndexPath(item: current, section: 0)) as? FlowCell { attachPreview(to: c) }
     }
 
     private func stopPreview() {

@@ -18,6 +18,7 @@
 <key>UIRequiresFullScreen</key><true/>
 <key>UIViewControllerBasedStatusBarAppearance</key><true/>
 <key>UIBackgroundModes</key><array><string>audio</string></array>
+<key>NSPhotoLibraryUsageDescription</key><string>Para mostrar y reproducir los videos de tu galería.</string>
 <key>NSAppleMusicUsageDescription</key><string>Para mostrar y reproducir los videos que sincronizas desde iTunes o Finder.</string>
 <key>NSLocalNetworkUsageDescription</key><string>Para enviar videos a tu Apple TV o tele con AirPlay.</string>
 <key>UIFileSharingEnabled</key><true/>

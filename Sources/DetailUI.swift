@@ -14,7 +14,7 @@ final class DetailViewController: BaseViewController {
     private var chapters: [Chapter] = []
     private var realChapters = false
     private var tech: TechInfo?
-    private var asset: AVURLAsset?
+    private var asset: AVAsset?
     private var chapterThumbs: [Int: UIImage] = [:]
 
     init(video: Video) {
@@ -95,7 +95,7 @@ final class DetailViewController: BaseViewController {
 
     /// Miniaturas de cada capítulo (solo si el video ya está en el equipo, para no gastar datos).
     private func loadChapterThumbs() {
-        guard video.fileURL != nil, let a = asset else { return }
+        guard video.isLocalMedia, let a = asset else { return }
         let list = chapters
         DispatchQueue.global(qos: .utility).async {
             for (i, c) in list.enumerated() {
@@ -190,7 +190,7 @@ final class DetailViewController: BaseViewController {
                     h.leadingAnchor.constraint(equalTo: row.leadingAnchor), h.trailingAnchor.constraint(equalTo: row.trailingAnchor),
                     h.topAnchor.constraint(equalTo: row.topAnchor, constant: 6), h.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -6)
                 ])
-                thumb.isHidden = video.fileURL == nil
+                thumb.isHidden = !video.isLocalMedia
                 row.addAction { [weak self] in self?.play(from: c.start) }
                 list.addArrangedSubview(row)
             }

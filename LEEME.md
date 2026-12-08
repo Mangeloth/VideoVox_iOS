@@ -6,6 +6,9 @@ Reproductor de video para iOS 12 o superior (iPhone 6, iPad mini 2, iPhone 14 Pl
 1. Pestaña **Actions** › «VideoVox iOS» › la última ejecución en verde.
 2. Descarga el artefacto **VideoVox-ipa** y abre el .ipa con Sideloadly.
 
+## 1.0.1
+- **Galería**: los videos de la app Fotos (cámara, cámara lenta, time-lapse, guardados de otras apps y los de Fotos de iCloud) aparecen en la categoría «Galería», con miniatura, vista previa en el carrusel, capítulos automáticos y envío por AirDrop. Se actualiza sola cuando grabas o borras videos.
+
 ## Qué trae (1.0.0)
 - **Biblioteca**: lo sincronizado con iTunes/Finder (sin DRM), archivos propios (Compartir archivos, app Archivos), lo recibido por **AirDrop** y videos de **Dropbox, Google Drive, OneDrive y WebDAV** (se ven directo, sin descargar; opción «Dejar sin conexión»).
 - Categorías automáticas (Películas, Series, Música, Podcasts, Mis videos), **Seguir viendo**, punto azul lleno (sin ver) y medio punto (empezado).

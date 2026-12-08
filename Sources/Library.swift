@@ -2,13 +2,15 @@ import UIKit
 import AVFoundation
 import MediaPlayer
 import VideoToolbox
+import Photos
 
 // MARK: - Videos: de dónde vienen y qué son
 
 enum VideoKind: String, CaseIterable {
-    case movie, tv, music, podcast, home
+    case gallery, movie, tv, music, podcast, home
     var title: String {
         switch self {
+        case .gallery: return "Galería"
         case .movie: return "Películas"
         case .tv: return "Series"
         case .music: return "Música"
@@ -31,6 +33,7 @@ enum VideoSource {
     case itunes(UInt64, URL)
     case local(URL)
     case cloud(CloudFile)
+    case photos(String)
 }
 
 struct Video {
@@ -52,6 +55,7 @@ struct Video {
         case .itunes: return "Sincronizado con iTunes"
         case .local(let u): return u.path.contains("/Recibidos/") ? "Recibido por AirDrop" : "En este equipo"
         case .cloud(let f): return (CloudStore.shared.account(f.account)?.kind.title ?? "Nube") + (isOffline ? " · sin conexión" : " · en la nube")
+        case .photos: return "Galería del equipo (Fotos)"
         }
     }
 
@@ -61,7 +65,14 @@ struct Video {
         case .itunes(_, let u): return u
         case .local(let u): return u
         case .cloud(let f): return CloudStore.shared.localURL(f)
+        case .photos: return nil
         }
+    }
+
+    /// El video se puede leer sin internet (para miniaturas de capítulos, tira de cuadros, etc.).
+    var isLocalMedia: Bool {
+        if case .photos = source { return true }
+        return fileURL != nil
     }
 }
 
@@ -191,6 +202,7 @@ final class VideoLibrary {
             list += self.itunesVideos()
             list += self.localVideos()
             list += self.cloudVideos()
+            list += self.galleryVideos()
             list.sort { $0.added > $1.added }
             DispatchQueue.main.async {
                 self.videos = list
@@ -233,6 +245,49 @@ final class VideoLibrary {
                              duration: item.playbackDuration, added: item.dateAdded, source: .itunes(item.persistentID, url)))
         }
         return out
+    }
+
+    // Galería (app Fotos): lo grabado con la cámara, guardado de WhatsApp, etc.
+    func requestPhotosAccess(_ done: @escaping () -> Void) {
+        if PHPhotoLibrary.authorizationStatus() == .notDetermined {
+            PHPhotoLibrary.requestAuthorization { _ in DispatchQueue.main.async { done() } }
+            return
+        }
+        done()
+    }
+
+    private var photosObserverOn = false
+    private func galleryVideos() -> [Video] {
+        let st = PHPhotoLibrary.authorizationStatus()
+        var ok = st == .authorized
+        if #available(iOS 14, *) { ok = ok || st == .limited }
+        guard ok else { return [] }
+        if !photosObserverOn {
+            photosObserverOn = true
+            DispatchQueue.main.async { PHPhotoLibrary.shared().register(PhotosWatcher.shared) }
+        }
+        let opts = PHFetchOptions()
+        opts.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+        let res = PHAsset.fetchAssets(with: .video, options: opts)
+        let df = DateFormatter()
+        df.dateStyle = .medium
+        df.timeStyle = .short
+        df.locale = Locale(identifier: "es_MX")
+        var out: [Video] = []
+        res.enumerateObjects { a, _, _ in
+            let date = a.creationDate ?? Date.distantPast
+            var title = "Video del " + df.string(from: date)
+            if let t = self.meta["p:" + a.localIdentifier]?["title"] as? String { title = t }
+            let isSlowMo = a.mediaSubtypes.contains(.videoHighFrameRate)
+            let sub = isSlowMo ? "Cámara lenta" : (a.mediaSubtypes.contains(.videoTimelapse) ? "Time-lapse" : "Galería")
+            out.append(Video(id: "p:" + a.localIdentifier, title: title, subtitle: sub, kind: .gallery,
+                             duration: a.duration, added: date, source: .photos(a.localIdentifier)))
+        }
+        return out
+    }
+
+    static func photoAsset(_ id: String) -> PHAsset? {
+        PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject
     }
 
     // Archivos propios (Finder/iTunes «Compartir archivos», AirDrop, app Archivos)
@@ -307,8 +362,17 @@ final class VideoLibrary {
     }
 
     // Reproducción: el archivo o la dirección para ver directo de la nube.
-    func asset(for v: Video, completion: @escaping (AVURLAsset?) -> Void) {
+    func asset(for v: Video, completion: @escaping (AVAsset?) -> Void) {
         switch v.source {
+        case .photos(let id):
+            guard let pa = VideoLibrary.photoAsset(id) else { completion(nil); return }
+            let o = PHVideoRequestOptions()
+            o.isNetworkAccessAllowed = true          // si está en Fotos de iCloud, se baja
+            o.deliveryMode = .highQualityFormat
+            o.version = .current                     // con los recortes y ediciones que le hiciste
+            PHImageManager.default().requestAVAsset(forVideo: pa, options: o) { a, _, _ in
+                DispatchQueue.main.async { completion(a) }
+            }
         case .itunes(_, let u), .local(let u): completion(AVURLAsset(url: u))
         case .cloud(let f):
             if let u = CloudStore.shared.localURL(f) { completion(AVURLAsset(url: u)); return }
@@ -377,6 +441,7 @@ final class Thumbnails {
             var img = UIImage(contentsOfFile: self.file(v.id).path)
             if img == nil {
                 if case .itunes(let pid, _) = v.source { img = Thumbnails.itunesArtwork(pid) }
+                if case .photos(let id) = v.source { img = Thumbnails.photoThumb(id) }
                 if img == nil, let u = v.fileURL {
                     let dur = v.duration > 0 ? v.duration : AVURLAsset(url: u).duration.seconds
                     img = Thumbnails.frame(AVURLAsset(url: u), at: dur.isFinite ? dur * 0.12 : 10, width: 480)
@@ -386,6 +451,18 @@ final class Thumbnails {
             if let i = img { self.cache.setObject(i, forKey: key) }
             DispatchQueue.main.async { completion(img) }
         }
+    }
+
+    static func photoThumb(_ id: String) -> UIImage? {
+        guard let a = VideoLibrary.photoAsset(id) else { return nil }
+        let o = PHImageRequestOptions()
+        o.isSynchronous = true
+        o.deliveryMode = .highQualityFormat
+        o.resizeMode = .fast
+        o.isNetworkAccessAllowed = true
+        var out: UIImage?
+        PHImageManager.default().requestImage(for: a, targetSize: CGSize(width: 480, height: 480), contentMode: .aspectFill, options: o) { img, _ in out = img }
+        return out
     }
 
     static func itunesArtwork(_ pid: UInt64) -> UIImage? {
@@ -458,4 +535,17 @@ func formatTime(_ s: Double) -> String {
     let x = Int(s.rounded(.down))
     let h = x / 3600, m = (x % 3600) / 60, sec = x % 60
     return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%d:%02d", m, sec)
+}
+
+/// Avisa cuando cambia la galería (videos nuevos o borrados).
+final class PhotosWatcher: NSObject, PHPhotoLibraryChangeObserver {
+    static let shared = PhotosWatcher()
+    private var pending = false
+    func photoLibraryDidChange(_ changeInstance: PHChange) {
+        DispatchQueue.main.async {
+            guard !self.pending else { return }
+            self.pending = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.pending = false; VideoLibrary.shared.reload() }
+        }
+    }
 }

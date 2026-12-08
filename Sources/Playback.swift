@@ -11,7 +11,7 @@ final class Playback: NSObject {
 
     let player = AVPlayer()
     private(set) var video: Video?
-    private(set) var asset: AVURLAsset?
+    private(set) var asset: AVAsset?
     private(set) var chapters: [Chapter] = []
     private(set) var realChapters = false
     private(set) var duration: Double = 0

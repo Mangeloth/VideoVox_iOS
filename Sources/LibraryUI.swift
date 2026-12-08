@@ -441,7 +441,7 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
             if items.isEmpty {
                 c.label.font = Fonts.body(14)
                 c.label.textColor = t.fg2
-                c.label.text = "Aún no hay videos.\n\nPuedes agregarlos así:\n• Sincroniza películas, series o videos musicales desde iTunes o Finder.\n• Arrastra archivos MP4, M4V o MOV a VideoVox en «Compartir archivos» de iTunes/Finder.\n• Mándalos por AirDrop y elige VideoVox.\n• Toca + para traerlos de la app Archivos.\n• Conecta tu Dropbox, Google Drive, OneDrive o WebDAV en la pestaña Nube."
+                c.label.text = "Aún no hay videos.\n\nPuedes agregarlos así:\n• Los de tu galería (app Fotos) aparecen solos si das permiso.\n• Sincroniza películas, series o videos musicales desde iTunes o Finder.\n• Arrastra archivos MP4, M4V o MOV a VideoVox en «Compartir archivos» de iTunes/Finder.\n• Mándalos por AirDrop y elige VideoVox.\n• Toca + para traerlos de la app Archivos.\n• Conecta tu Dropbox, Google Drive, OneDrive o WebDAV en la pestaña Nube."
             } else {
                 c.label.font = Fonts.body(13, .semibold)
                 c.label.textColor = t.fg2

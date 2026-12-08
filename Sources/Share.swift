@@ -1,12 +1,44 @@
 import UIKit
 import AVFoundation
 import MobileCoreServices
+import Photos
 
 /// Enviar un video por AirDrop (o a cualquier app) y recibir videos de la app Archivos.
 enum Share {
     /// Deja el video listo como archivo y abre la hoja de compartir (AirDrop aparece arriba).
     static func send(_ v: Video, from vc: UIViewController, anchor: UIView) {
         switch v.source {
+        case .photos(let id):
+            // De la galería se saca una copia tal cual (sin recomprimir) para mandarla.
+            guard let pa = VideoLibrary.photoAsset(id) else { vc.toast("Este video ya no está en la galería."); return }
+            let o = PHVideoRequestOptions()
+            o.isNetworkAccessAllowed = true
+            o.version = .current
+            let wait = UIAlertController(title: "Preparando el video…", message: "Si está en Fotos de iCloud primero se descarga.", preferredStyle: .alert)
+            var session: AVAssetExportSession?
+            var cancelled = false
+            wait.addAction(UIAlertAction(title: "Cancelar", style: .cancel) { _ in cancelled = true; session?.cancelExport() })
+            vc.present(wait, animated: true)
+            PHImageManager.default().requestExportSession(forVideo: pa, options: o, exportPreset: AVAssetExportPresetPassthrough) { ex, _ in
+                DispatchQueue.main.async {
+                    guard let ex = ex, !cancelled else { wait.dismiss(animated: true) { if !cancelled { vc.toast("No se pudo preparar el video.") } }; return }
+                    session = ex
+                    let res = PHAssetResource.assetResources(for: pa).first { $0.type == .video || $0.type == .fullSizeVideo }
+                    let name = ((res?.originalFilename ?? v.title) as NSString).deletingPathExtension
+                    let out = FileManager.default.temporaryDirectory.appendingPathComponent(name + ".mov")
+                    try? FileManager.default.removeItem(at: out)
+                    ex.outputURL = out
+                    ex.outputFileType = .mov
+                    ex.exportAsynchronously {
+                        DispatchQueue.main.async {
+                            wait.dismiss(animated: true) {
+                                if ex.status == .completed { present([out], from: vc, anchor: anchor) }
+                                else if ex.status != .cancelled { vc.toast("No se pudo preparar el video.") }
+                            }
+                        }
+                    }
+                }
+            }
         case .local(let u):
             present([u], from: vc, anchor: anchor)
         case .cloud(let f):

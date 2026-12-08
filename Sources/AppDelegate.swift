@@ -13,7 +13,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         window = w
         VideoLibrary.shared.reload()
         // La primera vez pide permiso para ver lo sincronizado con iTunes.
-        VideoLibrary.shared.requestMediaAccess { VideoLibrary.shared.reload() }
+        VideoLibrary.shared.requestMediaAccess {
+            VideoLibrary.shared.reload()
+            VideoLibrary.shared.requestPhotosAccess { VideoLibrary.shared.reload() }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { CloudStore.shared.autoSync() }
         return true
     }

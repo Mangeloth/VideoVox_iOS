@@ -672,7 +672,7 @@ final class ChapterOverlayView: UIView, UICollectionViewDataSource, UICollection
     }
 
     private func loadThumbs() {
-        guard let asset = pb.asset, pb.video?.fileURL != nil else { return }
+        guard let asset = pb.asset, pb.video?.isLocalMedia == true else { return }
         let list = pb.chapters
         let g = AVAssetImageGenerator(asset: asset)
         g.appliesPreferredTrackTransform = true

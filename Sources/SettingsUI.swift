@@ -1,5 +1,6 @@
 import UIKit
 import MediaPlayer
+import Photos
 
 /// Ajustes: apariencia STG, reproducción y de dónde salen los videos.
 final class SettingsViewController: BaseViewController {
@@ -92,6 +93,18 @@ final class SettingsViewController: BaseViewController {
                 VideoLibrary.shared.requestMediaAccess { VideoLibrary.shared.reload(); self?.rebuild() }
             } else if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
         }
+        let ph = PHPhotoLibrary.authorizationStatus()
+        let phDetail: String
+        switch ph {
+        case .authorized where true: phDetail = "Permitido. Los videos de la app Fotos aparecen en «Galería» (también los de iCloud)."
+        case .denied, .restricted: phDetail = "Sin permiso. Actívalo en Configuración › VideoVox › Fotos."
+        default: phDetail = "Toca para permitir que VideoVox muestre los videos de tu galería."
+        }
+        let (m5, x5, y5) = menuRow("Galería (Fotos)", phDetail) { [weak self] in
+            if PHPhotoLibrary.authorizationStatus() == .notDetermined {
+                VideoLibrary.shared.requestPhotosAccess { VideoLibrary.shared.reload(); self?.rebuild() }
+            } else if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
+        }
         let (m2, x2, y2) = menuRow("Agregar desde Archivos", "iCloud Drive, memorias USB o cualquier app de archivos.") { [weak self] in
             guard let self = self else { return }
             FilesImporter.shared.pick(from: self)
@@ -103,9 +116,9 @@ final class SettingsViewController: BaseViewController {
         let (m4, x4, y4) = menuRow("Actualizar biblioteca", "Vuelve a buscar videos nuevos.") { [weak self] in
             VideoLibrary.shared.reload(); CloudStore.shared.autoSync(); self?.toast("Buscando videos…")
         }
-        for l in [x1, x2, x3, x4] { l.textColor = t.fg }
-        for l in [y1, y2, y3, y4] { l.textColor = t.fg2 }
-        for r in [m1, m2, m3, m4] { vc.addArrangedSubview(r) }
+        for l in [x5, x1, x2, x3, x4] { l.textColor = t.fg }
+        for l in [y5, y1, y2, y3, y4] { l.textColor = t.fg2 }
+        for r in [m5, m1, m2, m3, m4] { vc.addArrangedSubview(r) }
         stack.addArrangedSubview(glassCard(vc))
         stack.addArrangedSubview(label("AirDrop: desde otro iPhone, iPad o Mac comparte un video y elige VideoVox; queda en «Mis videos».\n\nCompartir archivos: en iTunes o Finder, con el equipo conectado, arrastra videos a VideoVox. Si los pones en carpetas llamadas Películas, Series, Conciertos o Podcasts, se acomodan solos.", Fonts.body(12), t.fg3))
 
