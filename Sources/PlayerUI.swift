@@ -148,10 +148,10 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
     private var filmCenter: Double = -1000
     private var autoOpenedRemote = false
 
-    static func present(_ v: Video, from: Double?, on vc: UIViewController) {
+    static func present(_ v: Video, from: Double?, on vc: UIViewController, animated: Bool = true, completion: (() -> Void)? = nil) {
         let p = PlayerViewController()
         p.modalPresentationStyle = .fullScreen
-        vc.present(p, animated: true)
+        vc.present(p, animated: animated, completion: completion)
         Playback.shared.open(v, from: from) { ok in
             if !ok {
                 p.dismiss(animated: true) { vc.toast("No se pudo abrir el video. Revisa tu conexión o la cuenta de la nube.") }

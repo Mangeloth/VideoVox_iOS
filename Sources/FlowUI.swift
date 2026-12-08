@@ -207,6 +207,7 @@ final class VideoFlowViewController: UIViewController, UICollectionViewDataSourc
         collection.decelerationRate = .fast
         collection.dataSource = self; collection.delegate = self
         collection.register(FlowCell.self, forCellWithReuseIdentifier: "f")
+        collection.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(longPressed(_:))))
         view.addSubview(collection)
         closeButton.useFrames()
         closeButton.addAction { [weak self] in self?.dismiss(animated: true) }
@@ -270,7 +271,16 @@ final class VideoFlowViewController: UIViewController, UICollectionViewDataSourc
             return
         }
         guard let c = collectionView.cellForItem(at: ip) as? FlowCell else { return }
-        // Tocar la del centro la voltea y muestra los capítulos.
+        // Tocar la del centro: zoom y a reproducir. (Si estaba volteada, regresa al frente.)
+        if c.flipped { c.setFlipped(false, animated: true); return }
+        zoomAndPlay(c, videos[ip.item])
+    }
+
+    /// Dejar presionada la del centro la voltea y muestra los capítulos.
+    @objc private func longPressed(_ g: UILongPressGestureRecognizer) {
+        guard g.state == .began, let ip = collection.indexPathForItem(at: g.location(in: collection)), ip.item == current,
+              let c = collection.cellForItem(at: ip) as? FlowCell else { return }
+        UISelectionFeedbackGenerator().selectionChanged()
         let v = videos[ip.item]
         if !c.flipped {
             VideoLibrary.shared.asset(for: v) { a in
@@ -283,6 +293,52 @@ final class VideoFlowViewController: UIViewController, UICollectionViewDataSourc
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) { centerChanged(force: false) }
+
+    /// La portada crece hasta llenar la pantalla (con la vista previa moviéndose) y arranca el video.
+    private var zooming = false
+    private func zoomAndPlay(_ c: FlowCell, _ v: Video) {
+        guard !zooming else { return }
+        zooming = true
+        let start = c.thumb.convert(c.thumb.bounds, to: view)
+        let zoom = PlayerLayerView(frame: start)
+        zoom.backgroundColor = .black
+        zoom.clipsToBounds = true
+        zoom.layer.cornerRadius = 6
+        let still = UIImageView(image: c.thumb.image.image)
+        still.contentMode = .scaleAspectFill
+        still.frame = zoom.bounds
+        still.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        zoom.addSubview(still)
+        if preview.currentItem != nil {
+            zoom.playerLayer.player = preview
+            zoom.playerLayer.videoGravity = .resizeAspectFill
+            still.isHidden = true
+        }
+        view.addSubview(zoom)
+        c.alpha = 0
+        let b = view.bounds
+        // Destino: 16:9 ajustado a la pantalla, como lo mostrará el reproductor.
+        var end = b
+        if b.width / b.height > 16.0 / 9 { end.size.width = b.height * 16 / 9 } else { end.size.height = b.width * 9 / 16 }
+        end.origin = CGPoint(x: b.midX - end.width / 2, y: b.midY - end.height / 2)
+        let dim = UIView(frame: b)
+        dim.backgroundColor = .black
+        dim.alpha = 0
+        view.insertSubview(dim, belowSubview: zoom)
+        UIView.animate(withDuration: 0.45, delay: 0, usingSpringWithDamping: 0.88, initialSpringVelocity: 0.4, options: [.curveEaseInOut], animations: {
+            zoom.frame = end
+            zoom.layer.cornerRadius = 0
+            dim.alpha = 1
+        }) { _ in
+            PlayerViewController.present(v, from: nil, on: self, animated: false) {
+                self.stopPreview()
+                zoom.removeFromSuperview()
+                dim.removeFromSuperview()
+                c.alpha = 1
+                self.zooming = false
+            }
+        }
+    }
 
     private func centerChanged(force: Bool) {
         let mid = CGPoint(x: collection.contentOffset.x + collection.bounds.width / 2, y: collection.bounds.height / 2)
@@ -297,7 +353,7 @@ final class VideoFlowViewController: UIViewController, UICollectionViewDataSourc
         titleLabel.text = v.title
         var s = v.subtitle
         if v.duration > 0 { s += " · " + formatTime(v.duration) }
-        subLabel.text = s + " · toca para voltear y ver los capítulos"
+        subLabel.text = s + " · toca para ver · deja presionado para los capítulos"
         startPreview(v)
         if let c = collection.cellForItem(at: ip) as? FlowCell { attachPreview(to: c) }
     }
@@ -346,6 +402,7 @@ final class VideoFlowViewController: UIViewController, UICollectionViewDataSourc
     }
 
     private func play(_ v: Video, from: Double?) {
+        if let c = collection.cellForItem(at: IndexPath(item: current, section: 0)) as? FlowCell, c.flipped { c.setFlipped(false, animated: false) }
         stopPreview()
         PlayerViewController.present(v, from: from, on: self)
     }
