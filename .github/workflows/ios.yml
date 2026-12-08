@@ -2,8 +2,10 @@
 # Uso: pestaña Actions -> «VideoVox iOS» -> Run workflow -> descarga el artefacto «VideoVox-ipa» y usa el .ipa de adentro.
 name: VideoVox iOS
 on:
-  # Solo a mano (pestaña Actions → Run workflow): las Mac de GitHub gastan 10 veces más minutos.
+  # El repo es público: compilar en Mac no gasta minutos.
   workflow_dispatch:
+  push:
+    branches: [main]
 jobs:
   build:
     runs-on: macos-latest
@@ -21,6 +23,7 @@ jobs:
             -archivePath build/VideoVox.xcarchive IPHONEOS_DEPLOYMENT_TARGET=12.0 \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive | tee build.log | tail -60
           APP=$(find build/VideoVox.xcarchive/Products/Applications -name "*.app" -maxdepth 1 | head -1)
+          bash .github/audit_ipa.sh "$APP"
           mkdir -p Payload && cp -R "$APP" Payload/
           VER=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Info.plist")
           zip -qry "VideoVox-$VER-ios12.ipa" Payload
@@ -32,3 +35,4 @@ jobs:
           path: |
             VideoVox-*.ipa
             build.log
+            audit.txt
