@@ -6,9 +6,11 @@ Reproductor de video para iOS 12 o superior (iPhone 6, iPad mini 2, iPhone 14 Pl
 1. Pestaña **Actions** › «VideoVox iOS» › la última ejecución en verde.
 2. Descarga el artefacto **VideoVox-ipa** y abre el .ipa con Sideloadly.
 
+## 1.0.3
+- **Ícono** en la línea de las apps STG: fondo negro, anillo naranja de acento y claqueta toda blanca.
+
 ## 1.0.2
 - **Carrusel**: tocar la portada del centro la agranda con un zoom (con la vista previa moviéndose) y arranca el video a pantalla completa. Los capítulos ahora se ven **dejando presionada** la portada.
-- **Ícono nuevo**: claqueta de grabación dentro de un anillo naranja, con el fondo de luces STG.
 
 ## 1.0.1
 - **Galería**: los videos de la app Fotos (cámara, cámara lenta, time-lapse, guardados de otras apps y los de Fotos de iCloud) aparecen en la categoría «Galería», con miniatura, vista previa en el carrusel, capítulos automáticos y envío por AirDrop. Se actualiza sola cuando grabas o borras videos.
