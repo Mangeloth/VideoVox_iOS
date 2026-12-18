@@ -33,7 +33,7 @@ final class Playback: NSObject {
         player.allowsExternalPlayback = true
         player.usesExternalPlaybackWhileExternalScreenIsActive = true
         // «Video de larga duración»: así iOS ofrece las teles y Apple TV como destino del video, no solo bocinas.
-        if #available(iOS 11.0, *) {
+        if #available(iOS 13.0, *) {
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo, options: [])
         } else {
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [])

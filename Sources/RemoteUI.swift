@@ -198,7 +198,7 @@ final class AirPlayRemoteViewController: UIViewController {
         routePill.layer.cornerRadius = 17
         routePill.clipsToBounds = true
         routePicker.activeTintColor = Theme.accent
-        routePicker.prioritizesVideoDevices = true
+        if #available(iOS 13.0, *) { routePicker.prioritizesVideoDevices = true } // que salgan primero Apple TV y teles
         titleLabel.font = Fonts.title(22)
         titleLabel.textAlignment = .center
         titleLabel.numberOfLines = 2

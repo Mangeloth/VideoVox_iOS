@@ -319,7 +319,7 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
         volume.showsRouteButton = false
         volume.tintColor = .white
         routePicker.tintColor = .white
-        routePicker.prioritizesVideoDevices = true   // que salgan primero Apple TV y teles
+        if #available(iOS 13.0, *) { routePicker.prioritizesVideoDevices = true } // que salgan primero Apple TV y teles
         routePicker.activeTintColor = Theme.accent
         routePicker.delegate = self
         for v in [chaptersButton, subsButton, backButton, playButton, fwdButton, volume, routePicker, shareButton] as [UIView] { hud.addSubview(v) }
