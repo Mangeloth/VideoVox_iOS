@@ -161,12 +161,9 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
-    /// iPhone: arranca en horizontal; en cuanto giras el equipo, sigue el giro (también a vertical).
-    /// iPad: sigue el giro siempre.
-    private var lockLandscape = UIDevice.current.userInterfaceIdiom != .pad
+    /// El video se ve en la posición del equipo (vertical u horizontal), sin forzar nada.
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-        if UIDevice.current.userInterfaceIdiom == .pad { return .all }
-        return lockLandscape ? .landscape : .allButUpsideDown
+        UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown
     }
     override var shouldAutorotate: Bool { true }
     override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation {
@@ -174,20 +171,13 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
         switch UIDevice.current.orientation {
         case .landscapeLeft: return .landscapeRight        // el equipo y la interfaz se nombran al revés
         case .landscapeRight: return .landscapeLeft
-        case .portrait where pad: return .portrait
         case .portraitUpsideDown where pad: return .portraitUpsideDown
-        default: return .landscapeRight
+        default: return .portrait
         }
     }
 
     @objc private func deviceRotated() {
-        let o = UIDevice.current.orientation
-        if lockLandscape && o.isLandscape {
-            lockLandscape = false
-            refreshOrientations()
-        } else if !lockLandscape && o.isValidInterfaceOrientation {
-            refreshOrientations()
-        }
+        if UIDevice.current.orientation.isValidInterfaceOrientation { refreshOrientations() }
     }
 
     private func refreshOrientations() {
@@ -329,6 +319,7 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
         volume.showsRouteButton = false
         volume.tintColor = .white
         routePicker.tintColor = .white
+        routePicker.prioritizesVideoDevices = true   // que salgan primero Apple TV y teles
         routePicker.activeTintColor = Theme.accent
         routePicker.delegate = self
         for v in [chaptersButton, subsButton, backButton, playButton, fwdButton, volume, routePicker, shareButton] as [UIView] { hud.addSubview(v) }
@@ -337,6 +328,7 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
 
     private func buildTVPanel() {
         tvPanel.isHidden = true
+        tvPanel.backgroundColor = .black
         let icon = UIImageView(image: Icons.airplay)
         icon.tintColor = Theme.accent
         icon.contentMode = .scaleAspectFit
@@ -471,7 +463,7 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
     @objc private func routeChanged() {
         let ext = pb.isExternal
         tvPanel.isHidden = !ext
-        videoView.isHidden = ext
+        // La capa de video se queda en pantalla (tapada por el panel): si se oculta, iOS puede cortar el AirPlay.
         if ext {
             setAmbient(nil, nil)
             // Al mandar a la tele, el teléfono se vuelve el control con rueda.

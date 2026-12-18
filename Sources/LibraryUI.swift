@@ -395,8 +395,14 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
         present(f, animated: true)
     }
 
+    /// Tocar un video: se reproduce directo (donde te quedaste). La ficha se abre desde el menú «…» o,
+    /// si lo prefieres, apagando «Tocar un video lo reproduce» en Ajustes.
     func openDetail(_ v: Video) {
-        navigationController?.pushViewController(DetailViewController(video: v), animated: true)
+        if Settings.shared.tapPlays {
+            PlayerViewController.present(v, from: nil, on: self)
+        } else {
+            navigationController?.pushViewController(DetailViewController(video: v), animated: true)
+        }
     }
 
     // Secciones: 0 encabezado, 1 seguir viendo, 2 lista
@@ -524,6 +530,11 @@ enum VideoActions {
             a.addAction(UIAlertAction(title: "Marcar como no visto", style: .default) { _ in WatchProgress.shared.markSeen(v.id, false) })
         } else {
             a.addAction(UIAlertAction(title: "Marcar como visto", style: .default) { _ in WatchProgress.shared.markSeen(v.id, true) })
+        }
+        if !(vc is DetailViewController) {
+            a.addAction(UIAlertAction(title: "Ver ficha", style: .default) { _ in
+                vc.navigationController?.pushViewController(DetailViewController(video: v), animated: true)
+            })
         }
         a.addAction(UIAlertAction(title: "Enviar por AirDrop…", style: .default) { _ in Share.send(v, from: vc, anchor: anchor) })
         if let f = v.cloudFile {

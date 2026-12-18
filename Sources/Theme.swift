@@ -13,7 +13,7 @@ final class Settings {
     private init() {
         d.register(defaults: [
             "dark": true, "bgOn": true, "react": false, "level": 0.7,
-            "palette": "FIRE", "animation": "ORBITAS", "lite": Settings.isLowEndDevice, "ambient": true, "wheelClick": true
+            "palette": "FIRE", "animation": "ORBITAS", "lite": Settings.isLowEndDevice, "ambient": true, "wheelClick": true, "tapPlays": true
         ])
     }
 
@@ -22,6 +22,8 @@ final class Settings {
     var reactive: Bool { get { d.bool(forKey: "react") } set { d.set(newValue, forKey: "react"); notify() } }
     var level: Double { get { d.double(forKey: "level") } set { d.set(newValue, forKey: "level"); notify() } }
     var ambient: Bool { get { d.bool(forKey: "ambient") } set { d.set(newValue, forKey: "ambient"); notify() } }
+    /// Tocar un video lo reproduce al instante (la ficha queda en el menú «…»).
+    var tapPlays: Bool { get { d.bool(forKey: "tapPlays") } set { d.set(newValue, forKey: "tapPlays"); notify() } }
     var wheelClick: Bool { get { d.bool(forKey: "wheelClick") } set { d.set(newValue, forKey: "wheelClick"); notify() } }
     var lite: Bool { get { d.bool(forKey: "lite") } set { d.set(newValue, forKey: "lite"); notify() } }
     var palette: STGPalette {

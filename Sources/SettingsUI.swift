@@ -72,9 +72,10 @@ final class SettingsViewController: BaseViewController {
         let pc = UIStackView(); pc.axis = .vertical
         let (p1, c1, d1, _) = toggleRow("Modo ambiente", "Cuando el video no llena la pantalla, las franjas de los lados brillan con sus colores.", s.ambient) { Settings.shared.ambient = $0 }
         let (p2, c2, d2, _) = toggleRow("Clic de la rueda", "El sonidito de iPod al girar la rueda del control de AirPlay.", s.wheelClick) { Settings.shared.wheelClick = $0 }
-        for l in [c1, c2] { l.textColor = t.fg }
-        for l in [d1, d2] { l.textColor = t.fg2 }
-        pc.addArrangedSubview(p1); pc.addArrangedSubview(p2)
+        let (p3, c3, d3, _) = toggleRow("Tocar un video lo reproduce", "Entra directo a la reproducción. La ficha (capítulos y datos) queda en el menú «…» del video.", s.tapPlays) { Settings.shared.tapPlays = $0 }
+        for l in [c1, c2, c3] { l.textColor = t.fg }
+        for l in [d1, d2, d3] { l.textColor = t.fg2 }
+        pc.addArrangedSubview(p3); pc.addArrangedSubview(p1); pc.addArrangedSubview(p2)
         stack.addArrangedSubview(glassCard(pc))
         stack.addArrangedSubview(label("Para ver en la tele toca el botón de AirPlay en el reproductor. El teléfono se vuelve una rueda de iPod: gira para avanzar o regresar, arriba abres los capítulos, a los lados saltas de capítulo y abajo pausas.", Fonts.body(12), t.fg3))
 
