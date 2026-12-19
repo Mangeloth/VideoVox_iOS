@@ -381,18 +381,18 @@ final class LibraryViewController: UIViewController, UICollectionViewDataSource,
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)
         coordinator.animate(alongsideTransition: { _ in self.layout.invalidateLayout(); self.collection.reloadData() })
-        // Como el iPod: al girar el iPhone aparece el carrusel de portadas.
-        if UIDevice.current.userInterfaceIdiom == .phone, size.width > size.height, presentedViewController == nil,
-           view.window != nil, navigationController?.topViewController === self, !VideoLibrary.shared.videos.isEmpty {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.openFlow() }
-        }
+        // El carrusel del iPhone lo maneja MainTabBarController según la posición del equipo.
+    }
+
+    func makeFlow() -> VideoFlowViewController {
+        let f = VideoFlowViewController(videos: items.isEmpty ? VideoLibrary.shared.videos : items)
+        f.onOpen = { [weak self] v in self?.openDetail(v) }
+        return f
     }
 
     func openFlow() {
         guard presentedViewController == nil else { return }
-        let f = VideoFlowViewController(videos: items.isEmpty ? VideoLibrary.shared.videos : items)
-        f.onOpen = { [weak self] v in self?.openDetail(v) }
-        present(f, animated: true)
+        present(makeFlow(), animated: true)
     }
 
     /// Tocar un video: se reproduce directo (donde te quedaste). La ficha se abre desde el menú «…» o,

@@ -222,6 +222,7 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(stateChanged(_:)), name: Playback.changed, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(tick), name: Playback.tick, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(routeChanged), name: Playback.routeChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(audioRouteChanged), name: AVAudioSession.routeChangeNotification, object: nil)
         scheduleHide()
     }
 
@@ -462,6 +463,7 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
 
     @objc private func routeChanged() {
         let ext = pb.isExternal
+        if ext { detachVideoOutput() }
         tvPanel.isHidden = !ext
         // La capa de video se queda en pantalla (tapada por el panel): si se oculta, iOS puede cortar el AirPlay.
         if ext {
@@ -471,7 +473,10 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
                 autoOpenedRemote = true
                 openRemote()
             }
-        } else { autoOpenedRemote = false }
+        } else {
+            autoOpenedRemote = false
+            if Settings.shared.ambient, !airPlayRouteActive { startAmbient() }
+        }
     }
 
     private func openRemote() {
@@ -482,6 +487,32 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
     func routePickerViewWillBeginPresentingRoutes(_ routePickerView: AVRoutePickerView) {
         pb.player.allowsExternalPlayback = true
         hideTimer?.invalidate()
+        // Con la toma de cuadros del modo ambiente conectada, iOS manda solo el audio a la tele: se suelta antes de elegir.
+        detachVideoOutput()
+    }
+
+    func routePickerViewDidEndPresentingRoutes(_ routePickerView: AVRoutePickerView) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            guard let self = self, !self.pb.isExternal, !self.airPlayRouteActive else { return }
+            self.startAmbient()
+        }
+    }
+
+    private var airPlayRouteActive: Bool {
+        AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .airPlay }
+    }
+
+    @objc private func audioRouteChanged() {
+        DispatchQueue.main.async {
+            if self.airPlayRouteActive || self.pb.isExternal { self.detachVideoOutput(); self.setAmbient(nil, nil) }
+            else if Settings.shared.ambient { self.startAmbient() }
+        }
+    }
+
+    private func detachVideoOutput() {
+        ambientTimer?.invalidate()
+        if let o = videoOutput, let item = pb.player.currentItem, item.outputs.contains(o) { item.remove(o) }
+        videoOutput = nil
     }
 
     // MARK: Controles
@@ -611,7 +642,7 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
     // MARK: Modo ambiente: las franjas negras brillan con los colores del video
 
     private func attachVideoOutput() {
-        guard Settings.shared.ambient, let item = pb.player.currentItem else { return }
+        guard Settings.shared.ambient, !pb.isExternal, !airPlayRouteActive, let item = pb.player.currentItem else { return }
         if let o = videoOutput, item.outputs.contains(o) { return }
         let o = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
         item.add(o)

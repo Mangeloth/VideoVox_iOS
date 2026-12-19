@@ -246,10 +246,7 @@ final class VideoFlowViewController: UIViewController, UICollectionViewDataSourc
             self.layout.invalidateLayout()
             if idx < self.videos.count { self.collection.scrollToItem(at: IndexPath(item: idx, section: 0), at: .centeredHorizontally, animated: false) }
         })
-        // En iPhone, al regresar a vertical se cierra el carrusel.
-        if UIDevice.current.userInterfaceIdiom == .phone, size.height > size.width, presentedViewController == nil {
-            DispatchQueue.main.async { self.dismiss(animated: true) }
-        }
+        // En iPhone, MainTabBarController cierra el carrusel al volver a vertical.
     }
 
     func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int { videos.count }
