@@ -145,6 +145,24 @@ final class Playback: NSObject {
         }
     }
 
+    /// Texto corto para saber qué ve iOS (se muestra si el video no llega a la tele).
+    var diagnosis: String {
+        let it = player.currentItem
+        let kind = it.map { String(describing: type(of: $0.asset)) } ?? "sin video"
+        return "\(kind), salidas \(it?.outputs.count ?? 0), permite \(player.allowsExternalPlayback ? "sí" : "no")"
+    }
+
+    /// Reinicia el envío a la tele: sin tomas de cuadros y con un elemento nuevo en el mismo segundo.
+    func kickExternalVideo() {
+        guard let v = video, let a = asset else { return }
+        let t = player.currentTime()
+        let playing = player.timeControlStatus != .paused
+        player.allowsExternalPlayback = false
+        player.allowsExternalPlayback = true
+        player.replaceCurrentItem(with: makeItem(a, for: v))
+        player.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in if playing { self?.player.play() } }
+    }
+
     func togglePlay() { isPlaying ? player.pause() : player.play() }
 
     func seek(_ t: Double, precise: Bool = false) {

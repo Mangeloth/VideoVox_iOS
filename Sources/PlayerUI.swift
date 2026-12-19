@@ -493,9 +493,27 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
     }
 
     func routePickerViewDidEndPresentingRoutes(_ routePickerView: AVRoutePickerView) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-            guard let self = self, !self.pb.isExternal, !self.airPlayRouteActive else { return }
-            self.startAmbient()
+        // El cambio de ruta tarda unos segundos después de tocar la tele: no se reconecta el modo ambiente
+        // antes de saber si de verdad se quedó en el teléfono (si no, iOS vuelve a mandar solo audio).
+        checkExternalSoon(tries: 0)
+    }
+
+    /// Revisa unos segundos después de elegir la tele; si iOS mandó solo el audio, reinicia el envío del video.
+    private func checkExternalSoon(tries: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            guard let self = self else { return }
+            if self.pb.isExternal { return }
+            if self.airPlayRouteActive {
+                // Ruta AirPlay pero sin video: solo audio. Se reinicia el envío (sin toma de cuadros).
+                self.detachVideoOutput()
+                self.pb.kickExternalVideo()
+                if tries < 2 { self.checkExternalSoon(tries: tries + 1) }
+                else { self.toast("AirPlay: solo audio (ext no, \(self.pb.diagnosis))") }
+            } else if tries >= 3 {
+                if Settings.shared.ambient { self.startAmbient() }
+            } else {
+                self.checkExternalSoon(tries: tries + 1)
+            }
         }
     }
 
