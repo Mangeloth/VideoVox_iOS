@@ -489,6 +489,7 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
         hideTimer?.invalidate()
         // Con la toma de cuadros del modo ambiente conectada, iOS manda solo el audio a la tele: se suelta antes de elegir.
         detachVideoOutput()
+        pb.prepareForAirPlay { [weak self] msg in self?.toast(msg) }
     }
 
     func routePickerViewDidEndPresentingRoutes(_ routePickerView: AVRoutePickerView) {
