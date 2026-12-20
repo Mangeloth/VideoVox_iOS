@@ -508,13 +508,21 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
                 self.detachVideoOutput()
                 self.pb.kickExternalVideo()
                 if tries < 2 { self.checkExternalSoon(tries: tries + 1) }
-                else { self.toast("AirPlay: solo audio (ext no, \(self.pb.diagnosis))") }
+                else { self.showAirPlayReport() }
             } else if tries >= 3 {
                 if Settings.shared.ambient { self.startAmbient() }
             } else {
                 self.checkExternalSoon(tries: tries + 1)
             }
         }
+    }
+
+    private func showAirPlayReport() {
+        let outs = AVAudioSession.sharedInstance().currentRoute.outputs.map { "\($0.portType.rawValue)" }.joined(separator: ", ")
+        let msg = "Ruta: \(outs)\nVideo en la tele: no\nArchivo: \(pb.diagnosis)\nCopia de Fotos: \(pb.copyState)\nVersión 1.0.9"
+        let a = UIAlertController(title: "AirPlay sin video", message: msg + "\n\nTómale captura y mándasela a Claude.", preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "OK", style: .default))
+        if presentedViewController == nil { present(a, animated: true) }
     }
 
     private var airPlayRouteActive: Bool {

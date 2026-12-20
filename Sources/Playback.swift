@@ -116,12 +116,16 @@ final class Playback: NSObject {
     // El Apple TV pide el archivo al teléfono; los videos que están dentro de Fotos no los puede leer
     // (se queda en «esperando»). Al elegir la tele se hace una copia temporal dentro de la app y se cambia a ella.
     private var airplayCopyFor: String?
+    var copyState = "sin copia"
 
     func prepareForAirPlay(status: @escaping (String) -> Void) {
-        guard let v = video, case .photos(let id) = v.source, airplayCopyFor != v.id, let pa = VideoLibrary.photoAsset(id) else { return }
+        guard let v = video else { return }
+        guard case .photos(let id) = v.source else { copyState = "no es de Fotos"; return }
+        guard airplayCopyFor != v.id, let pa = VideoLibrary.photoAsset(id) else { return }
         let res = PHAssetResource.assetResources(for: pa)
         guard let r = res.first(where: { $0.type == .fullSizeVideo }) ?? res.first(where: { $0.type == .video }) else { return }
         airplayCopyFor = v.id
+        copyState = "copiando"
         let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("airplay")
         try? FileManager.default.removeItem(at: dir)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -133,13 +137,14 @@ final class Playback: NSObject {
         PHAssetResourceManager.default().writeData(for: r, toFile: dest, options: o) { [weak self] err in
             DispatchQueue.main.async {
                 guard let self = self else { return }
-                guard err == nil, self.video?.id == v.id else { self.airplayCopyFor = nil; try? FileManager.default.removeItem(at: dest); return }
+                guard err == nil, self.video?.id == v.id else { self.copyState = "falló: \(err?.localizedDescription ?? "otro video")"; self.airplayCopyFor = nil; try? FileManager.default.removeItem(at: dest); return }
                 let t = self.player.currentTime()
                 let wasPlaying = self.player.rate > 0 || self.player.timeControlStatus != .paused
                 let asset = AVURLAsset(url: dest)
                 self.asset = asset
                 self.player.replaceCurrentItem(with: self.makeItem(asset, for: v))
                 self.player.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero) { _ in if wasPlaying { self.player.play() } }
+                self.copyState = "lista"
                 status("Listo para la tele")
             }
         }
