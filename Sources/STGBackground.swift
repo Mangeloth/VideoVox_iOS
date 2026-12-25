@@ -67,19 +67,22 @@ final class STGBackgroundView: UIView {
     private var pool: [CAGradientLayer] = []
     private let veil = CAGradientLayer()
     private let canvas = CALayer()
+    private let cover = CALayer()           // imagen desenfocada (modo Portada)
+    private var coverId: String?
     private var link: CADisplayLink?
     private let startTime = CACurrentMediaTime()
-
-    /// Energía de la música (0…1). Si no hay, se simula un golpe a 120 BPM.
-    var musicEnergy: (() -> Double)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         clipsToBounds = true
+        cover.contentsGravity = .resizeAspectFill
+        cover.masksToBounds = true
+        layer.addSublayer(cover)
         layer.addSublayer(canvas)
         layer.addSublayer(veil)
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged), name: Settings.changed, object: nil)
+        for n in [VideoLibrary.changed, WatchProgress.changed] { NotificationCenter.default.addObserver(self, selector: #selector(coverChanged), name: n, object: nil) }
         settingsChanged()
     }
 
@@ -105,6 +108,9 @@ final class STGBackgroundView: UIView {
         CATransaction.begin(); CATransaction.setDisableActions(true)
         canvas.frame = bounds
         veil.frame = bounds
+        // Un poco más grande que la pantalla para que el movimiento no deje orillas.
+        cover.bounds = bounds.insetBy(dx: -bounds.width * 0.12, dy: -bounds.height * 0.12)
+        cover.position = CGPoint(x: bounds.midX, y: bounds.midY)
         CATransaction.commit()
         renderFrame()
     }
@@ -116,10 +122,20 @@ final class STGBackgroundView: UIView {
         veil.colors = [b.withAlphaComponent(theme.dark ? 0.35 : 0.5).cgColor,
                        b.withAlphaComponent(theme.dark ? 0.10 : 0.2).cgColor,
                        b.withAlphaComponent(theme.dark ? 0.50 : 0.6).cgColor]
+        let mode = s.backgroundMode
+        if mode == .cover {
+            veil.colors = [b.withAlphaComponent(theme.dark ? 0.55 : 0.6).cgColor,
+                           b.withAlphaComponent(theme.dark ? 0.35 : 0.45).cgColor,
+                           b.withAlphaComponent(theme.dark ? 0.75 : 0.75).cgColor]
+        }
         veil.locations = [0, 0.45, 1]
+        canvas.isHidden = mode != .animation
+        cover.isHidden = mode != .cover
+        if mode == .cover { coverChanged() }
         let hide = window != nil && embedded
         isHidden = hide
-        let animate = s.backgroundOn && window != nil && !hide
+        let moving = mode == .animation || (mode == .cover && !s.lite)
+        let animate = moving && window != nil && !hide
         if animate && link == nil {
             let l = CADisplayLink(target: self, selector: #selector(tick))
             l.add(to: .main, forMode: .common)
@@ -133,24 +149,53 @@ final class STGBackgroundView: UIView {
 
     @objc private func tick() { renderFrame() }
 
-    /// Golpe simulado a 120 BPM (vista previa del modo reactivo).
-    static func simulatedBeat(_ t: Double) -> Double {
-        exp(-(t.truncatingRemainder(dividingBy: 500) / 500) * 5) * (0.7 + 0.3 * abs(sin(t / 2000)))
+    /// Portada: el video más reciente que viste (o el último agregado), reducido y desenfocado.
+    @objc private func coverChanged() {
+        guard Settings.shared.backgroundMode == .cover else { return }
+        let all = VideoLibrary.shared.videos
+        let seen = all.filter { WatchProgress.shared.updated($0.id) > 0 }.max { WatchProgress.shared.updated($0.id) < WatchProgress.shared.updated($1.id) }
+        guard let v = seen ?? all.first else { coverId = nil; setCover(nil); return }
+        guard v.id != coverId else { return }
+        coverId = v.id
+        Thumbnails.shared.image(for: v) { [weak self] img in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let blurred = img.flatMap { STGBackgroundView.blur($0) }
+                DispatchQueue.main.async { if let self = self, self.coverId == v.id { self.setCover(blurred) } }
+            }
+        }
+    }
+
+    private func setCover(_ img: CGImage?) {
+        let fade = CATransition()
+        fade.type = .fade
+        fade.duration = 0.8
+        cover.add(fade, forKey: "fade")
+        cover.contents = img
+        // Sin portada, el fondo queda con el color del tema.
+    }
+
+    private static let blurContext = CIContext(options: [.workingColorSpace: NSNull()])
+
+    static func blur(_ img: UIImage) -> CGImage? {
+        let side: CGFloat = 96
+        let r = UIGraphicsImageRenderer(size: CGSize(width: side, height: side))
+        let small = r.image { _ in img.draw(in: CGRect(x: 0, y: 0, width: side, height: side)) }
+        guard let ci = CIImage(image: small) else { return nil }
+        let clamped = ci.clampedToExtent()
+        guard let f = CIFilter(name: "CIGaussianBlur", parameters: [kCIInputImageKey: clamped, kCIInputRadiusKey: 7]),
+              let out = f.outputImage?.cropped(to: ci.extent) else { return nil }
+        // Se aviva un poco el color para que no se vea lavado.
+        let vivid = out.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.35])
+        return blurContext.createCGImage(vivid, from: ci.extent)
     }
 
     private func renderFrame() {
         guard bounds.width > 0 else { return }
         let s = Settings.shared, theme = Theme.current
-        let on = s.backgroundOn
-        let t = on ? (CACurrentMediaTime() - startTime) * 1000 : 4200
-        let react = s.reactive && on
-        var e: CGFloat = 0
-        if react {
-            if let v = musicEnergy?() { e = CGFloat(v) }
-            else { e = CGFloat(STGBackgroundView.simulatedBeat(t)) }
-        }
-        let sprites = STGBackgroundView.sprites(s.animation, t: t, e: e, react: react, lite: s.lite, size: bounds.size)
-        let strength = CGFloat(s.level) * (theme.dark ? 1 : 0.7)
+        if s.backgroundMode == .cover { renderCover(); return }
+        if s.backgroundMode == .none { return }
+        let sprites = STGBackgroundView.sprites(s.animation, t: (CACurrentMediaTime() - startTime) * 1000, lite: s.lite, size: bounds.size)
+        let strength: CGFloat = 0.7 * (theme.dark ? 1 : 0.7)
 
         CATransaction.begin(); CATransaction.setDisableActions(true)
         while pool.count < sprites.count {
@@ -163,6 +208,18 @@ final class STGBackgroundView: UIView {
             g.isHidden = false
             apply(sprites[i], to: g, palette: s.palette, strength: strength)
         }
+        CATransaction.commit()
+    }
+
+    /// Portada: deriva lenta (quieta en modo ligero).
+    private func renderCover() {
+        let t = CACurrentMediaTime() - startTime
+        let drift = CGFloat(Settings.shared.lite ? 0 : 1)
+        let dx = CGFloat(sin(t / 11)) * bounds.width * 0.05 * drift
+        let dy = CGFloat(cos(t / 13)) * bounds.height * 0.04 * drift
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        cover.setAffineTransform(CGAffineTransform(translationX: dx, y: dy).rotated(by: CGFloat(sin(t / 17)) * 0.03 * drift))
+        cover.opacity = 0.75
         CATransaction.commit()
     }
 
@@ -221,7 +278,7 @@ final class STGBackgroundView: UIView {
 
     // MARK: - Las 8 animaciones
 
-    private static func sprites(_ anim: STGAnimation, t: Double, e: CGFloat, react: Bool, lite: Bool, size: CGSize) -> [Sprite] {
+    private static func sprites(_ anim: STGAnimation, t: Double, lite: Bool, size: CGSize) -> [Sprite] {
         let W = size.width / 100, H = size.height / 100
         func P(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * W, y: y * H) }
         func sq(_ s: CGFloat) -> CGSize { CGSize(width: s * W, height: s * W) }
@@ -235,7 +292,7 @@ final class STGBackgroundView: UIView {
         case .aurora:
             for k in 0..<5 {
                 let d = Double(k)
-                let s = (95 + 25 * S(t / 3100 + d * 1.7)) * (1 + 0.3 * e)
+                let s = (95 + 25 * S(t / 3100 + d * 1.7))
                 out.append(Sprite(kind: .glow, center: P(50 + 38 * S(t / (5200 + d * 900) + d * 1.3), 50 + 36 * S(t / (6100 + d * 700) + d * 2.1)),
                                   size: sq(s), tone: 0.35 + 0.16 * CGFloat(k), alpha: 0.95))
             }
@@ -245,14 +302,14 @@ final class STGBackgroundView: UIView {
             for j in 0..<(lite ? 22 : 40) {
                 let d = Double(j)
                 let sp = 0.000035 + 0.00007 * rnd(d + 3)
-                let y = 112 - CGFloat(fr(rnd(d) + t * sp * Double(1 + 2.5 * e))) * 124
-                let s = CGFloat(1 + 2.6 * rnd(d + 7)) * (1 + 0.8 * e)
+                let y = 112 - CGFloat(fr(rnd(d) + t * sp)) * 124
+                let s = CGFloat(1 + 2.6 * rnd(d + 7))
                 out.append(Sprite(kind: .dot, center: P(CGFloat(rnd(d + 11)) * 100 + 3 * S(t / 1700 + d), y), size: sq(s),
                                   tone: CGFloat(0.75 + 0.25 * rnd(d + 5)), opacity: 0.35 + 0.65 * abs(S(t / 650 + d * 1.9))))
             }
         case .ondas:
-            out.append(Sprite(kind: .glow, center: P(50, 60), size: sq(70 + 30 * e), tone: 0.45, alpha: 0.8))
-            let period: Double = react ? 500 : 1400
+            out.append(Sprite(kind: .glow, center: P(50, 60), size: sq(70), tone: 0.45, alpha: 0.8))
+            let period: Double = 1400
             for k in 0..<6 {
                 let age = CGFloat(fr(t / (period * 6) + Double(k) / 6))
                 out.append(Sprite(kind: .ring, center: P(50, 60), size: sq(8 + age * 200), tone: 0.55 + 0.45 * (1 - age),
@@ -262,17 +319,17 @@ final class STGBackgroundView: UIView {
             for k in 0..<5 {
                 let d = Double(k)
                 out.append(Sprite(kind: .band, center: P(10 + 20 * CGFloat(k) + 12 * S(t / 2300 + d * 1.4), 48 + 6 * S(t / 2900 + d)),
-                                  size: CGSize(width: 30 * W * (1 + 0.6 * e), height: 135 * H), tone: 0.45 + 0.12 * CGFloat(k), alpha: 0.8,
+                                  size: CGSize(width: 30 * W, height: 135 * H), tone: 0.45 + 0.12 * CGFloat(k), alpha: 0.8,
                                   opacity: 0.55 + 0.35 * S(t / 1300 + d * 2), angle: 0.21 * S(t / 3100 + d), skew: 0.28 * S(t / 1900 + d * 0.7)))
             }
         case .orbitas:
-            out.append(Sprite(kind: .glow, center: P(50, 50), size: sq(60 + 25 * e), tone: 0.5, alpha: 0.85))
+            out.append(Sprite(kind: .glow, center: P(50, 50), size: sq(60), tone: 0.5, alpha: 0.85))
             for k in 0..<6 {
                 let d = Double(k), dir: Double = k % 2 == 1 ? 1 : -1
                 let rx = 16 + 7 * CGFloat(k), ry = rx * 1.25
                 for g in 0..<(lite ? 3 : 5) {
                     let a = dir * t / (2000 + 450 * d) + d * 1.1 - dir * Double(g) * 0.11
-                    let s = (5.5 - CGFloat(g) * 0.9) * (1 + 0.6 * e)
+                    let s = (5.5 - CGFloat(g) * 0.9)
                     out.append(Sprite(kind: .dot, center: CGPoint(x: (50 + rx * C(a)) * W, y: 50 * H + ry * S(a) * W), size: sq(s),
                                       tone: 1, opacity: 1 - CGFloat(g) * 0.2))
                 }
@@ -281,7 +338,7 @@ final class STGBackgroundView: UIView {
             out.append(Sprite(kind: .glow, center: P(50, 108), size: CGSize(width: 150 * W, height: 80 * W), tone: 0.6, alpha: 0.9))
             for k in 0..<7 {
                 let d = Double(k)
-                let s = CGFloat(32 + 16 * rnd(d)) * (1 + 0.25 * e)
+                let s = CGFloat(32 + 16 * rnd(d))
                 let y = 118 - CGFloat(fr(t / (16000 + d * 2300) + rnd(d + 9))) * 136
                 out.append(Sprite(kind: .glow, center: P(12 + CGFloat(k) * 12.5 + 9 * S(t / 2700 + d), y),
                                   size: CGSize(width: s * W, height: s * W * (1 + 0.15 * S(t / 900 + d))), tone: 0.45 + 0.08 * CGFloat(k), alpha: 0.95))
@@ -289,18 +346,18 @@ final class STGBackgroundView: UIView {
         case .prisma:
             for k in 0..<6 {
                 let d = Double(k), dir: Double = k % 2 == 1 ? 1 : -1
-                let sc = (0.45 + 0.13 * CGFloat(k)) * (1 + 0.15 * e)
+                let sc = (0.45 + 0.13 * CGFloat(k))
                 out.append(Sprite(kind: .plane, center: P(50, 50), size: sq(75 * sc), tone: 0.35 + 0.1 * CGFloat(k), tone2: 0.55 + 0.08 * CGFloat(k),
                                   alpha: 0.6, angle: CGFloat((dir * t / (60 + 18 * d) + d * 30) * .pi / 180)))
             }
         case .nucleo:
             out.append(Sprite(kind: .glow, center: P(50, 50), size: sq(130), tone: 0.35, alpha: 0.5))
-            out.append(Sprite(kind: .glow, center: P(50, 50), size: sq(55 + 30 * e), tone: 0.7, alpha: 0.95))
+            out.append(Sprite(kind: .glow, center: P(50, 50), size: sq(55), tone: 0.7, alpha: 0.95))
             let rays = lite ? 20 : 32
             for k in 0..<rays {
                 let d = Double(k)
                 let sp = 0.5 + 0.5 * S(t / 170 + d * 0.9) * S(t / 530 + d * 0.4)
-                let L = 8 + 24 * (react ? min(max(sp * (0.4 + e), 0), 1.2) : sp)
+                let L = 8 + 24 * sp
                 out.append(Sprite(kind: .ray, center: P(50, 50), size: CGSize(width: 1.6 * W, height: L * W), tone: 0.9,
                                   angle: CGFloat((d * 360 / Double(rays) + t / 120) * .pi / 180), offset: 15 * W))
             }

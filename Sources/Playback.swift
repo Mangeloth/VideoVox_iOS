@@ -62,6 +62,8 @@ final class Playback: NSObject {
             try? AVAudioSession.sharedInstance().setActive(true)
             self.video = v
             self.asset = asset
+            self.airplayCopyFor = nil
+            self.copyState = "sin copia"
             self.duration = v.duration
             self.chapters = Chapters.automatic(v.duration)
             self.realChapters = false
@@ -113,14 +115,17 @@ final class Playback: NSObject {
     }
 
     // MARK: Fotos → tele
-    // El Apple TV pide el archivo al teléfono; los videos que están dentro de Fotos no los puede leer
-    // (se queda en «esperando»). Al elegir la tele se hace una copia temporal dentro de la app y se cambia a ella.
+    // La tele le pide el archivo al teléfono. Si el video de Fotos no es un archivo simple (cámara lenta, editado) o la tele
+    // no lo pudo abrir, se hace una copia temporal dentro de la app y se cambia a ella.
     private var airplayCopyFor: String?
     var copyState = "sin copia"
 
-    func prepareForAirPlay(status: @escaping (String) -> Void) {
+    func prepareForAirPlay(force: Bool = false, status: @escaping (String) -> Void) {
         guard let v = video else { return }
         guard case .photos(let id) = v.source else { copyState = "no es de Fotos"; return }
+        // Un video normal de Fotos ya es un archivo y la tele lo puede pedir tal cual. Los de cámara lenta o editados
+        // no lo son (iOS los arma al vuelo) y necesitan la copia desde el principio.
+        if !force, asset is AVURLAsset { copyState = "directo, sin copia"; return }
         guard airplayCopyFor != v.id, let pa = VideoLibrary.photoAsset(id) else { return }
         let res = PHAssetResource.assetResources(for: pa)
         guard let r = res.first(where: { $0.type == .fullSizeVideo }) ?? res.first(where: { $0.type == .video }) else { return }
@@ -155,6 +160,12 @@ final class Playback: NSObject {
         let it = player.currentItem
         let kind = it.map { String(describing: type(of: $0.asset)) } ?? "sin video"
         return "\(kind), salidas \(it?.outputs.count ?? 0), permite \(player.allowsExternalPlayback ? "sí" : "no")"
+    }
+
+    /// Segundo intento cuando la tele se conectó solo como audio.
+    func retryExternal(status: @escaping (String) -> Void) {
+        if case .photos? = video?.source, airplayCopyFor != video?.id { prepareForAirPlay(force: true, status: status) }
+        else { kickExternalVideo() }
     }
 
     /// Reinicia el envío a la tele: sin tomas de cuadros y con un elemento nuevo en el mismo segundo.

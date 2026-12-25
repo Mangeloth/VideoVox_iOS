@@ -147,6 +147,10 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
     private var filmGen: AVAssetImageGenerator?
     private var filmCenter: Double = -1000
     private var autoOpenedRemote = false
+    /// true mientras se elige la tele y se espera su respuesta.
+    private var choosingRoute = false
+    private var routeCheck = 0
+    private var pip: AVPictureInPictureController?
 
     static func present(_ v: Video, from: Double?, on vc: UIViewController, animated: Bool = true, completion: (() -> Void)? = nil) {
         let p = PlayerViewController()
@@ -207,6 +211,11 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
         videoView.playerLayer.player = pb.player
         videoView.playerLayer.videoGravity = .resizeAspect
         view.addSubview(videoView)
+        // Imagen en imagen: al salir de la app el video sigue en una ventanita (iPad, y iPhone con iOS 14 o más nuevo).
+        if AVPictureInPictureController.isPictureInPictureSupported() {
+            pip = AVPictureInPictureController(playerLayer: videoView.playerLayer)
+            if #available(iOS 14.2, *) { pip?.canStartPictureInPictureAutomaticallyFromInline = true }
+        }
         buildTVPanel()
         buildControls()
         spinner.startAnimating()
@@ -455,7 +464,7 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
         }
         if !pb.chapters.isEmpty {
             let i = Chapters.index(of: scrubber.isScrubbing ? scrubber.scrubValue : t, in: pb.chapters)
-            chapterLabel.text = "\(pb.realChapters ? "Capítulo" : "Parte") \(i + 1) · \(pb.chapters[i].title)"
+            chapterLabel.text = pb.realChapters ? "Capítulo \(i + 1) · \(pb.chapters[i].title)" : pb.chapters[i].title
         }
         if pb.player.currentItem?.status == .readyToPlay, pb.player.timeControlStatus != .waitingToPlayAtSpecifiedRate { spinner.stopAnimating() }
         else if pb.player.timeControlStatus == .waitingToPlayAtSpecifiedRate { spinner.startAnimating() }
@@ -487,39 +496,40 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
     func routePickerViewWillBeginPresentingRoutes(_ routePickerView: AVRoutePickerView) {
         pb.player.allowsExternalPlayback = true
         hideTimer?.invalidate()
-        // Con la toma de cuadros del modo ambiente conectada, iOS manda solo el audio a la tele: se suelta antes de elegir.
+        // Con la toma de cuadros del modo ambiente conectada, iOS manda solo el audio a la tele. Se suelta antes de
+        // elegir y no se vuelve a conectar (ver attachVideoOutput) hasta saber que el video se quedó en el teléfono.
+        choosingRoute = true
         detachVideoOutput()
         pb.prepareForAirPlay { [weak self] msg in self?.toast(msg) }
     }
 
     func routePickerViewDidEndPresentingRoutes(_ routePickerView: AVRoutePickerView) {
-        // El cambio de ruta tarda unos segundos después de tocar la tele: no se reconecta el modo ambiente
-        // antes de saber si de verdad se quedó en el teléfono (si no, iOS vuelve a mandar solo audio).
-        checkExternalSoon(tries: 0)
+        routeCheck += 1
+        checkRoute(routeCheck, step: 0)
     }
 
-    /// Revisa unos segundos después de elegir la tele; si iOS mandó solo el audio, reinicia el envío del video.
-    private func checkExternalSoon(tries: Int) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-            guard let self = self else { return }
-            if self.pb.isExternal { return }
-            if self.airPlayRouteActive {
-                // Ruta AirPlay pero sin video: solo audio. Se reinicia el envío (sin toma de cuadros).
-                self.detachVideoOutput()
-                self.pb.kickExternalVideo()
-                if tries < 2 { self.checkExternalSoon(tries: tries + 1) }
-                else { self.showAirPlayReport() }
-            } else if tries >= 3 {
-                if Settings.shared.ambient { self.startAmbient() }
-            } else {
-                self.checkExternalSoon(tries: tries + 1)
+    /// Después de elegir: la tele tarda varios segundos en responder. Se le da tiempo antes de reintentar,
+    /// porque cambiar el video a media conexión la reinicia.
+    private func checkRoute(_ id: Int, step: Int) {
+        let waits: [Double] = [3, 5, 8]
+        guard step < waits.count else { showAirPlayReport(); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + waits[step]) { [weak self] in
+            guard let self = self, self.routeCheck == id, self.view.window != nil || self.presentedViewController != nil else { return }
+            if self.pb.isExternal { self.choosingRoute = false; return }
+            if !self.airPlayRouteActive {
+                // No se eligió tele (o se regresó al teléfono).
+                if step >= 1 { self.choosingRoute = false; self.startAmbient() } else { self.checkRoute(id, step: step + 1) }
+                return
             }
+            // Hay conexión con la tele pero solo de audio: un reintento con el video en un archivo propio de la app.
+            if step == 1 { self.detachVideoOutput(); self.pb.retryExternal { [weak self] msg in self?.toast(msg) } }
+            self.checkRoute(id, step: step + 1)
         }
     }
 
     private func showAirPlayReport() {
         let outs = AVAudioSession.sharedInstance().currentRoute.outputs.map { "\($0.portType.rawValue)" }.joined(separator: ", ")
-        let msg = "Ruta: \(outs)\nVideo en la tele: no\nArchivo: \(pb.diagnosis)\nCopia de Fotos: \(pb.copyState)\nVersión 1.0.9"
+        let msg = "Ruta: \(outs)\nVideo en la tele: no\nArchivo: \(pb.diagnosis)\nCopia de Fotos: \(pb.copyState)\nVersión \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")"
         let a = UIAlertController(title: "AirPlay sin video", message: msg + "\n\nTómale captura y mándasela a Claude.", preferredStyle: .alert)
         a.addAction(UIAlertAction(title: "OK", style: .default))
         if presentedViewController == nil { present(a, animated: true) }
@@ -669,7 +679,7 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
     // MARK: Modo ambiente: las franjas negras brillan con los colores del video
 
     private func attachVideoOutput() {
-        guard Settings.shared.ambient, !pb.isExternal, !airPlayRouteActive, let item = pb.player.currentItem else { return }
+        guard Settings.shared.ambient, !choosingRoute, !pb.isExternal, !airPlayRouteActive, let item = pb.player.currentItem else { return }
         if let o = videoOutput, item.outputs.contains(o) { return }
         let o = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
         item.add(o)

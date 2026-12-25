@@ -12,15 +12,20 @@ final class Settings {
 
     private init() {
         d.register(defaults: [
-            "dark": true, "bgOn": true, "react": false, "level": 0.7,
+            "dark": true, "bgOn": true,
             "palette": "FIRE", "animation": "ORBITAS", "lite": Settings.isLowEndDevice, "ambient": true, "wheelClick": true, "tapPlays": true
         ])
     }
 
     var dark: Bool { get { d.bool(forKey: "dark") } set { d.set(newValue, forKey: "dark"); notify() } }
-    var backgroundOn: Bool { get { d.bool(forKey: "bgOn") } set { d.set(newValue, forKey: "bgOn"); notify() } }
-    var reactive: Bool { get { d.bool(forKey: "react") } set { d.set(newValue, forKey: "react"); notify() } }
-    var level: Double { get { d.double(forKey: "level") } set { d.set(newValue, forKey: "level"); notify() } }
+    /// Fondo: nada, animación o la imagen del último video con desenfoque (mismo selector que MusicVox).
+    var backgroundMode: BackgroundMode {
+        get {
+            if let r = d.string(forKey: "bgMode"), let m = BackgroundMode(rawValue: r) { return m }
+            return d.bool(forKey: "bgOn") ? .animation : .none
+        }
+        set { d.set(newValue.rawValue, forKey: "bgMode"); notify() }
+    }
     var ambient: Bool { get { d.bool(forKey: "ambient") } set { d.set(newValue, forKey: "ambient"); notify() } }
     /// Tocar un video lo reproduce al instante (la ficha queda en el menú «…»).
     var tapPlays: Bool { get { d.bool(forKey: "tapPlays") } set { d.set(newValue, forKey: "tapPlays"); notify() } }
@@ -68,4 +73,22 @@ struct Theme {
 enum Fonts {
     static func title(_ size: CGFloat) -> UIFont { UIFont.systemFont(ofSize: size, weight: .bold) }
     static func body(_ size: CGFloat, _ weight: UIFont.Weight = .regular) -> UIFont { UIFont.systemFont(ofSize: size, weight: weight) }
+}
+
+enum BackgroundMode: String, CaseIterable {
+    case none, animation, cover
+    var title: String {
+        switch self {
+        case .none: return "Nada"
+        case .animation: return "Animación"
+        case .cover: return "Portada"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .none: return "Solo el color del tema. Gasta menos batería."
+        case .animation: return "Luces en movimiento con la paleta y animación elegidas."
+        case .cover: return "La imagen del último video que viste, desenfocada y en movimiento lento."
+        }
+    }
 }

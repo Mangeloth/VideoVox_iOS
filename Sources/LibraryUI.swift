@@ -251,6 +251,8 @@ final class TopCell: UICollectionViewCell {
         pills.showsHorizontalScrollIndicator = false
         pills.translatesAutoresizingMaskIntoConstraints = false
         pills.addSubview(pillStack)
+        // En iPhone el carrusel depende solo de la posición del equipo.
+        flowButton.isHidden = UIDevice.current.userInterfaceIdiom == .phone
         let top = UIStackView(arrangedSubviews: [title, UIView(), flowButton, addButton])
         top.spacing = 10; top.alignment = .center
         top.translatesAutoresizingMaskIntoConstraints = false

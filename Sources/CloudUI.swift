@@ -61,32 +61,34 @@ final class CloudViewController: BaseViewController, UITextFieldDelegate {
         stack.addArrangedSubview(sp)
         stack.addArrangedSubview(spaceCard())
 
-        // Claves
-        let k = makeSection("Claves de cada servicio"); k.textColor = theme.fg2
-        stack.setCustomSpacing(22, after: stack.arrangedSubviews.last!)
-        stack.addArrangedSubview(k)
-        stack.addArrangedSubview(label("Dropbox, Google y Microsoft piden que cada app tenga su propio registro (gratis, se hace una sola vez). Así tus datos van directo de tu nube a tu equipo, sin servidores de por medio.", Fonts.body(12), theme.fg3))
-        stack.addArrangedSubview(keyCard(.dropbox, steps: [
+        // Clave: solo aparece si el servicio elegido todavía no trae la suya.
+        func shown(_ k: CloudKind) -> Bool { openKeys.contains(k) || !CloudKeys.custom(k).isEmpty }
+        if CloudKind.allCases.contains(where: { $0.usesOAuth && shown($0) }) {
+            let k = makeSection("Clave del servicio"); k.textColor = theme.fg2
+            stack.setCustomSpacing(22, after: stack.arrangedSubviews.last!)
+            stack.addArrangedSubview(k)
+        }
+        if shown(.dropbox) { stack.addArrangedSubview(keyCard(.dropbox, steps: [
             "Entra a dropbox.com/developers/apps › «Create app».",
             "Elige «Scoped access» y «Full Dropbox»; ponle cualquier nombre.",
             "Pestaña «Permissions»: marca files.metadata.read y files.content.read › «Submit».",
             "Pestaña «Settings», en «Redirect URIs» agrega:  videovox://dropbox",
             "Copia la «App key» y pégala aquí."
-        ], link: "https://www.dropbox.com/developers/apps", placeholder: "App key"))
-        stack.addArrangedSubview(keyCard(.gdrive, steps: [
+        ], link: "https://www.dropbox.com/developers/apps", placeholder: "App key")) }
+        if shown(.gdrive) { stack.addArrangedSubview(keyCard(.gdrive, steps: [
             "Entra a console.cloud.google.com y crea un proyecto.",
             "Busca «Google Drive API» y dale «Habilitar».",
             "En «Google Auth Platform»: tipo «Externo», tu nombre y correo; en «Público» agrégate como usuario de prueba.",
             "En «Clientes» › «Crear cliente» › tipo «iOS», ID del paquete:  mx.mikescustoms.videovox",
             "Copia el «ID de cliente» y pégalo aquí.",
             "Importante: en «Público» toca «Publicar app». Si se queda «en prueba», Google te pide volver a entrar cada 7 días. Al iniciar sesión saldrá «app no verificada»: toca «Avanzado › Ir a VideoVox»; es normal para apps personales."
-        ], link: "https://console.cloud.google.com/apis/library/drive.googleapis.com", placeholder: "Client ID (…apps.googleusercontent.com)"))
-        stack.addArrangedSubview(keyCard(.onedrive, steps: [
+        ], link: "https://console.cloud.google.com/apis/library/drive.googleapis.com", placeholder: "Client ID (…apps.googleusercontent.com)")) }
+        if shown(.onedrive) { stack.addArrangedSubview(keyCard(.onedrive, steps: [
             "Entra a portal.azure.com › «Registros de aplicaciones» › «Nuevo registro».",
             "Tipo de cuenta: «Solo cuentas personales de Microsoft».",
             "URI de redirección: plataforma «Cliente público/nativo (móvil y escritorio)» con  videovox://onedrive",
             "«Registrar» y copia el «Id. de aplicación (cliente)»; pégalo aquí."
-        ], link: "https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade", placeholder: "Application (client) ID"))
+        ], link: "https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade", placeholder: "Application (client) ID")) }
     }
 
     // MARK: Tarjetas
@@ -165,7 +167,7 @@ final class CloudViewController: BaseViewController, UITextFieldDelegate {
         if openKeys.contains(k) || !has {
             for (i, s) in steps.enumerated() { v.addArrangedSubview(label("\(i + 1). \(s)", Fonts.body(12), theme.fg2)) }
             let f = UITextField()
-            f.text = CloudKeys.key(k)
+            f.text = CloudKeys.custom(k)
             f.placeholder = placeholder
             f.font = UIFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
             f.autocapitalizationType = .none; f.autocorrectionType = .no; f.clearButtonMode = .whileEditing; f.returnKeyType = .done
@@ -201,7 +203,7 @@ final class CloudViewController: BaseViewController, UITextFieldDelegate {
         guard !CloudKeys.key(k).isEmpty else {
             openKeys.insert(k)
             rebuild()
-            toast("Primero pega la clave de \(k.title) abajo, en «Claves de cada servicio». Ahí vienen los pasos.")
+            toast("\(k.title) pide registrar la app una vez. Los pasos están abajo.")
             return
         }
         CloudAuth.shared.signIn(k, from: self) { [weak self] res in

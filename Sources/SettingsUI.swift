@@ -43,29 +43,22 @@ final class SettingsViewController: BaseViewController {
         stack.addArrangedSubview(pillGrid([dark, light], columns: 2))
 
         let col = UIStackView(); col.axis = .vertical
-        let (r1, a1, b1, _) = toggleRow("Fondo animado", "Las luces STG detrás de las pantallas.", s.backgroundOn) { Settings.shared.backgroundOn = $0 }
         let (r2, a2, b2, _) = toggleRow("Modo ligero", "Menos efectos para que el iPhone 6 y el iPad mini 2 vayan fluidos.", s.lite) { Settings.shared.lite = $0 }
-        for l in [a1, a2] { l.textColor = t.fg }
-        for l in [b1, b2] { l.textColor = t.fg2 }
-        col.addArrangedSubview(r1); col.addArrangedSubview(r2)
+        for l in [a2] { l.textColor = t.fg }
+        for l in [b2] { l.textColor = t.fg2 }
+        col.addArrangedSubview(r2)
         stack.addArrangedSubview(glassCard(col))
 
-        stack.addArrangedSubview(label("Colores", Fonts.body(13, .semibold), t.fg2))
-        let pal = STGPalette.allCases.map { p -> UIView in
-            let b = PillButton(title: p.rawValue.capitalized, height: 34)
-            b.isOn = s.palette == p
-            b.addAction { Settings.shared.palette = p }
+        stack.addArrangedSubview(label("Fondo", Fonts.body(13, .semibold), t.fg2))
+        let modes = BackgroundMode.allCases.map { m -> UIView in
+            let b = PillButton(title: m.title, height: 34)
+            b.isOn = s.backgroundMode == m
+            b.addAction { Settings.shared.backgroundMode = m }
             return b
         }
-        stack.addArrangedSubview(pillGrid(pal, columns: 4))
-        stack.addArrangedSubview(label("Animación", Fonts.body(13, .semibold), t.fg2))
-        let anim = STGAnimation.allCases.map { a -> UIView in
-            let b = PillButton(title: a.title, height: 34)
-            b.isOn = s.animation == a
-            b.addAction { Settings.shared.animation = a }
-            return b
-        }
-        stack.addArrangedSubview(pillGrid(anim, columns: 4))
+        stack.addArrangedSubview(pillGrid(modes, columns: 3))
+        stack.addArrangedSubview(label(s.backgroundMode.detail, Fonts.body(12), t.fg3))
+        if s.backgroundMode == .animation { animationOptions() }
 
         // Reproducción
         section("Reproducción")
@@ -128,5 +121,26 @@ final class SettingsViewController: BaseViewController {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
         let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
         stack.addArrangedSubview(label("VideoVox \(v) (\(b)) · Mike's Customs · STG\n\nFormatos: MP4, M4V y MOV con video H.264 o HEVC. En equipos sin chip para HEVC (iPhone 6, iPad mini 2) esos videos pueden ir lentos: conviene H.264.", Fonts.body(12), t.fg3))
+    }
+
+    /// Paleta y animación: solo cuando el fondo es «Animación».
+    private func animationOptions() {
+        let t = Theme.current, s = Settings.shared
+        stack.addArrangedSubview(label("Colores", Fonts.body(13, .semibold), t.fg2))
+        let pal = STGPalette.allCases.map { p -> UIView in
+            let b = PillButton(title: p.rawValue.capitalized, height: 34)
+            b.isOn = s.palette == p
+            b.addAction { Settings.shared.palette = p }
+            return b
+        }
+        stack.addArrangedSubview(pillGrid(pal, columns: 4))
+        stack.addArrangedSubview(label("Animación", Fonts.body(13, .semibold), t.fg2))
+        let anim = STGAnimation.allCases.map { a -> UIView in
+            let b = PillButton(title: a.title, height: 34)
+            b.isOn = s.animation == a
+            b.addAction { Settings.shared.animation = a }
+            return b
+        }
+        stack.addArrangedSubview(pillGrid(anim, columns: 4))
     }
 }

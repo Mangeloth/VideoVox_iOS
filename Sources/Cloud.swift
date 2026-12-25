@@ -97,12 +97,21 @@ enum CloudKeys {
         get { UserDefaults.standard.string(forKey: "cloudKeyMicrosoft") ?? "" }
         set { UserDefaults.standard.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "cloudKeyMicrosoft") }
     }
-    static func key(_ k: CloudKind) -> String {
+    // Claves públicas de la app (no son contraseñas). Con ellas puestas, el usuario solo inicia sesión con su cuenta.
+    // Vacías = todavía no se registra la app en ese servicio y se pide la clave en la pantalla de la nube.
+    private static let builtin: [CloudKind: String] = [.dropbox: "", .gdrive: "", .onedrive: ""]
+
+    /// La que pegó el usuario (vacía si usa la de la app).
+    static func custom(_ k: CloudKind) -> String {
         switch k { case .dropbox: return dropbox; case .gdrive: return google; case .onedrive: return microsoft; case .webdav: return "" }
+    }
+    static func key(_ k: CloudKind) -> String {
+        let c = custom(k)
+        return c.isEmpty ? (builtin[k] ?? "") : c
     }
     /// Google pide como dirección de regreso el id del cliente al revés.
     static var googleScheme: String {
-        let id = google.replacingOccurrences(of: ".apps.googleusercontent.com", with: "")
+        let id = key(.gdrive).replacingOccurrences(of: ".apps.googleusercontent.com", with: "")
         return "com.googleusercontent.apps." + id
     }
     static func redirect(_ k: CloudKind) -> String {

@@ -212,6 +212,7 @@ final class VideoFlowViewController: UIViewController, UICollectionViewDataSourc
         closeButton.useFrames()
         closeButton.addAction { [weak self] in self?.dismiss(animated: true) }
         view.addSubview(closeButton)
+        closeButton.isHidden = UIDevice.current.userInterfaceIdiom == .phone   // en iPhone se sale girando
         titleLabel.font = Fonts.title(22); titleLabel.textAlignment = .center
         subLabel.font = Fonts.body(13); subLabel.textAlignment = .center
         view.addSubview(titleLabel); view.addSubview(subLabel)
