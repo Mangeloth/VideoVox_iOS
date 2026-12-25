@@ -407,6 +407,13 @@ final class PlayerViewController: UIViewController, AVRoutePickerViewDelegate {
         let vx = fwdButton.frame.maxX + 12
         volume.frame = CGRect(x: vx, y: cy - 12, width: max(routePicker.frame.minX - 8 - vx, 0), height: 24)
         volume.isHidden = volume.frame.width < 50
+        if volume.isHidden {
+            // iPhone en vertical: sin volumen (están los botones del equipo), los tres controles se reparten el hueco.
+            let lo: CGFloat = 104, slot = (routePicker.frame.minX - lo) / 3, bw = min(48, slot), pw = min(56, slot)
+            backButton.frame = CGRect(x: lo + (slot - bw) / 2, y: cy - 24, width: bw, height: 48)
+            playButton.frame = CGRect(x: lo + slot + (slot - pw) / 2, y: cy - 28, width: pw, height: 56)
+            fwdButton.frame = CGRect(x: lo + 2 * slot + (slot - bw) / 2, y: cy - 24, width: bw, height: 48)
+        }
         chapterOverlay?.frame = b
         layoutGlows()
     }
